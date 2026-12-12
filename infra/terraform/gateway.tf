@@ -2,6 +2,13 @@ resource "aws_apigatewayv2_api" "http" {
   name          = "${local.name_prefix}-http-api"
   protocol_type = "HTTP"
 
+  lifecycle {
+    precondition {
+      condition     = !var.auth_required || var.enable_api_gateway_jwt_authorizer
+      error_message = "Private workspaces require JWT authorization at API Gateway."
+    }
+  }
+
   # HTTP API is the lower-cost API Gateway v2 product. No REST API, REST cache,
   # VPC Link, private API, or PrivateLink endpoint is created.
   cors_configuration {

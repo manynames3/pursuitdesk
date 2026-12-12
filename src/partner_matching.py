@@ -53,6 +53,11 @@ def find_best_teaming_partners(
       SELECT
         opportunity_id,
         notice_id,
+        solicitation_number,
+        opportunity_type,
+        base_type,
+        set_aside_description,
+        sow_text,
         title,
         naics_code,
         psc_code,
@@ -354,6 +359,11 @@ def find_best_teaming_partners(
       'opportunity', JSONB_BUILD_OBJECT(
         'opportunity_id', t.opportunity_id::text,
         'notice_id', t.notice_id,
+        'solicitation_number', t.solicitation_number,
+        'opportunity_type', t.opportunity_type,
+        'base_type', t.base_type,
+        'set_aside_description', t.set_aside_description,
+        'sow_text', t.sow_text,
         'title', t.title,
         'naics_code', t.naics_code,
         'psc_code', t.psc_code,

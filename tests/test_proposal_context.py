@@ -21,6 +21,20 @@ class ProposalContextTests(unittest.TestCase):
         self.assertFalse(report["passed"])
         revised = draft.replace("ABC-421", "ABC-42") + "\n- Verify dates\n- Verify staffing"
         self.assertTrue(api._proposal_quality_report(revised, payload)["passed"])
+        self.assertFalse(api._proposal_quality_report(revised + "\n[Source: SAM.gov WRONG]", payload)["passed"])
+
+    def test_oversize_context_preserves_notice_identity_as_valid_json(self):
+        payload = api.ProposalWriterRequest(
+            opportunity_id="1", opportunity_title="Test notice", target_section="Technical Approach",
+            rfp_requirements={"opportunity": {"notice_id": "ABC-42", "source_payload": {
+                "extractPublishedAt": "2026-12-12", "descriptionText": "Notice description only."}},
+                "evidence": [{"explanation": "x" * 20000}]},
+        )
+        context = json.loads(api._proposal_context_json(payload, 3000))
+        self.assertTrue(context["truncated"])
+        self.assertEqual(context["opportunity"]["notice_id"], "ABC-42")
+        self.assertIn("Notice description only", context["source_documents"]["sow_pws_excerpt"])
+        self.assertIn("Notice excerpt", api._render_proposal_writer_markdown(payload, {}))
 
     def test_context_includes_sow_attachment_and_citation_map(self):
         requirements = {

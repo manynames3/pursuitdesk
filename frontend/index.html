@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PursuitDesk</title>
-    <link rel="stylesheet" href="./styles.css?v=20261212" />
+    <link rel="stylesheet" href="./styles.css?v=20261212-2" />
   </head>
   <body>
     <header class="topbar">
@@ -101,6 +101,7 @@
             <span>Pipeline</span>
             <strong id="opportunity-count">0</strong>
           </div>
+          <div id="pipeline-freshness" role="status">Checking SAM.gov updates...</div>
           <div id="opportunities"></div>
           <div class="opportunity-list-footer">
             <span id="opportunity-range">Showing 0 of 0</span>
@@ -118,18 +119,18 @@
               <div id="decision-status" class="decision-status is-undecided">Advisor decision pending</div>
             </div>
             <div class="pwin-card">
-              <span class="help-label" tabindex="0" title="Client-adjusted probability-of-win range. Low-confidence or market-research records are shown as ranges or capture fit instead of false-precise percentages.">P-win range</span>
+              <span class="help-label" tabindex="0" title="Advisory estimate based on fit and available evidence. Not calibrated against actual bid outcomes. Early notices show capture fit instead.">P-win range</span>
               <div class="pwin" id="pwin">--</div>
             </div>
           </div>
 
           <section class="opportunity-summary-panel" aria-label="Selected opportunity summary">
             <div>
-              <span>Why this matters</span>
+              <span>Notice and deadline</span>
               <strong id="summary-matters">Select an opportunity to review client impact.</strong>
             </div>
             <div>
-              <span>Why pursue</span>
+              <span>Client alignment</span>
               <strong id="summary-pursue">Recommendation pending.</strong>
             </div>
             <div>
@@ -524,6 +525,6 @@
     </div>
 
     <script src="./config.js?v=20260704-selfserve"></script>
-    <script src="./app.js?v=20261212" type="module"></script>
+    <script src="./app.js?v=20261212-2" type="module"></script>
   </body>
 </html>

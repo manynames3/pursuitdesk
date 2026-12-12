@@ -19,6 +19,8 @@ from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
+from .sam_extract import EXTRACT_URL, MAX_AGE_HOURS, scheduled_extract
+
 LOGGER = logging.getLogger(__name__)
 LOGGER.setLevel(os.getenv("LOG_LEVEL", "INFO").upper())
 
@@ -124,12 +126,18 @@ def upsert_sam_records_event(event: Mapping[str, Any]) -> Dict[str, Any]:
     source_received_at = datetime.now(timezone.utc).isoformat()
     payloads = [normalize_opportunity(item, ingest_window, source_received_at) for item in records]
     written_count = upsert_opportunities_to_database(payloads)
+    if event.get("defer_freshness"):
+        return {"normalizedRecords": len(payloads), "writtenRecords": written_count}
+    publication = ingest_window.get("extract_published_at")
     update_data_freshness(
         source_system="SAM.gov",
         dataset_name="Opportunities",
-        source_mode=str(event.get("source_mode") or "live_api"),
+        source_mode="manual_import" if publication else "live_api",
         record_count=int(event.get("total_records") or written_count),
-        source_url=DEFAULT_ENDPOINT,
+        source_url=EXTRACT_URL if publication else DEFAULT_ENDPOINT,
+        freshness_sla_hours=MAX_AGE_HOURS if publication else 8,
+        synced_at=publication,
+        notes="SAM.gov daily public extract (limited recent notices). Check API key." if publication else "Live scheduler completed.",
     )
     return {"normalizedRecords": len(payloads), "writtenRecords": written_count}
 
@@ -273,6 +281,25 @@ def ingest_direct_to_database(record: Mapping[str, Any], context: Any = None) ->
     return summary
 
 
+def _bridge_pages(config, body, message_id, context):
+    started = False
+    try:
+        for page in iter_opportunity_pages(config, message_id, context):
+            started = True
+            yield page
+    except HttpStatusError as exc:
+        params = config["params"]
+        if (started or exc.status_code not in (401, 403) or config["endpoint"] != DEFAULT_ENDPOINT
+                or body.get("source") != "aws.scheduler" or body.get("dataset") != "sam_opportunities"
+                or params.get("status") != "active" or not params.get("ptype")
+                or set(config["ingest_window"]["filters"]) - {"status", "ptype"}):
+            raise
+        LOGGER.warning("SAM.gov API HTTP %s; using daily public extract", exc.status_code)
+        records, stamp = scheduled_extract(params, config["max_pages"])
+        config["ingest_window"] = {"extract_published_at": stamp.isoformat()}
+        yield {"totalRecords": len(records), "limit": len(records), "offset": 0}, records
+
+
 def ingest_direct_to_upsert_lambda(record: Mapping[str, Any], upsert_lambda_name: str, context: Any = None) -> Dict[str, Any]:
     body = _json_object(record.get("body"))
     config = _build_request_config(body)
@@ -282,18 +309,19 @@ def ingest_direct_to_upsert_lambda(record: Mapping[str, Any], upsert_lambda_name
     normalized_count = 0
     written_count = 0
     dry_run_records: List[Dict[str, Any]] = []
-    for page_response, records in iter_opportunity_pages(config, str(record.get("messageId", "direct")), context):
+    for page_response, records in _bridge_pages(config, body, str(record.get("messageId", "direct")), context):
         normalized_count += len(records)
         if dry_run:
             remaining = max(0, int(body.get("dry_run_max_records", 25)) - len(dry_run_records))
             dry_run_records.extend(records[:remaining])
         else:
-            for chunk in _chunk_by_count(records, upsert_chunk_size):
+            for chunk in _chunk_by_count(records, min(60, upsert_chunk_size)):
                 written_count += invoke_upsert_lambda(
                     upsert_lambda_name,
                     chunk,
                     total_records=int(page_response.get("totalRecords") or len(records)),
                     ingest_window=config["ingest_window"],
+                    defer_freshness=True,
                 )
         LOGGER.info(
             "Fetched SAM.gov bridge page offset=%s limit=%s totalRecords=%s pageRecords=%s",
@@ -303,12 +331,17 @@ def ingest_direct_to_upsert_lambda(record: Mapping[str, Any], upsert_lambda_name
             len(records),
         )
 
+    if not dry_run and normalized_count:
+        if written_count != normalized_count:
+            raise IngestError("Incomplete SAM.gov upsert; freshness not advanced")
+        invoke_upsert_lambda(upsert_lambda_name, [], written_count, config["ingest_window"])
     summary: Dict[str, Any] = {
         "normalizedRecords": normalized_count,
         "writtenRecords": written_count,
         "postedFrom": config["params"]["postedFrom"],
         "postedTo": config["params"]["postedTo"],
         "upsertLambda": upsert_lambda_name,
+        "extractPublishedAt": config["ingest_window"].get("extract_published_at"),
     }
     if dry_run:
         summary["records"] = dry_run_records
@@ -500,7 +533,7 @@ def normalize_opportunity(
         "description_url": _clean_str(source.get("description")),
         "ui_link": _clean_str(source.get("uiLink")),
         "resource_links": _string_list(source.get("resourceLinks")),
-        "sow_text": None,
+        "sow_text": _clean_str(source.get("descriptionText")) if source.get("extractPublishedAt") else None,
         "source_payload": dict(source),
         "source_updated_at": source_received_at,
     }
@@ -696,11 +729,13 @@ def upsert_opportunities_to_database(records: List[Dict[str, Any]]) -> int:
                   office_address = EXCLUDED.office_address,
                   estimated_value_min = EXCLUDED.estimated_value_min,
                   estimated_value_max = EXCLUDED.estimated_value_max,
-                  description_url = EXCLUDED.description_url,
+                  description_url = COALESCE(EXCLUDED.description_url, capture.opportunities.description_url),
                   ui_link = EXCLUDED.ui_link,
-                  resource_links = EXCLUDED.resource_links,
-                  sow_text = COALESCE(EXCLUDED.sow_text, capture.opportunities.sow_text),
-                  source_payload = EXCLUDED.source_payload,
+                  resource_links = CASE WHEN EXCLUDED.source_payload ? 'extractPublishedAt'
+                    THEN capture.opportunities.resource_links ELSE EXCLUDED.resource_links END,
+                  sow_text = COALESCE(capture.opportunities.sow_text, EXCLUDED.sow_text),
+                  source_payload = CASE WHEN EXCLUDED.source_payload ? 'extractPublishedAt'
+                    THEN capture.opportunities.source_payload || EXCLUDED.source_payload ELSE EXCLUDED.source_payload END,
                   source_updated_at = EXCLUDED.source_updated_at,
                   updated_at = now();
                 """,
@@ -962,11 +997,11 @@ def invoke_upsert_lambda(
     records: List[Dict[str, Any]],
     total_records: int,
     ingest_window: Mapping[str, Any],
+    defer_freshness: bool = False,
 ) -> int:
-    if not records:
-        return 0
     payload = {
         "mode": "upsert_sam_records",
+        "defer_freshness": defer_freshness,
         "source_mode": "live_api",
         "total_records": total_records,
         "ingest_window": dict(ingest_window),
@@ -991,6 +1026,7 @@ def update_data_freshness(
     source_url: str,
     freshness_sla_hours: int = 6,
     notes: str = "Live scheduler completed.",
+    synced_at: Optional[str] = None,
 ) -> None:
     import psycopg2
 
@@ -1006,7 +1042,7 @@ def update_data_freshness(
                   last_attempted_sync_at, sync_status, record_count, freshness_sla_hours,
                   source_url, notes
                 )
-                VALUES (%s, %s, %s, now(), now(), 'ready', %s, %s, %s, %s)
+                VALUES (%s, %s, %s, COALESCE(%s::timestamptz, now()), now(), 'ready', %s, %s, %s, %s)
                 ON CONFLICT (source_system, dataset_name)
                 DO UPDATE SET
                   source_mode = EXCLUDED.source_mode,
@@ -1019,7 +1055,7 @@ def update_data_freshness(
                   notes = EXCLUDED.notes,
                   updated_at = now();
                 """,
-                (source_system, dataset_name, source_mode, record_count, freshness_sla_hours, source_url, notes),
+                (source_system, dataset_name, source_mode, synced_at, record_count, freshness_sla_hours, source_url, notes),
             )
 
 

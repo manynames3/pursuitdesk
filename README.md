@@ -178,6 +178,8 @@ npx wrangler@4 pages deploy frontend \
 
 ## Live SAM.gov Ingestion
 
+The scheduled importer tries the search API first. On HTTP 401/403 it can recover a limited recent window from the [SAM.gov daily public file](https://s3.amazonaws.com/falextracts/Contract%20Opportunities/datagov/ContractOpportunitiesFullCSV.csv). The pipeline shows the source and publication date. This is not a complete catalog. [Feed checks and recovery](docs/runbook.md#opportunity-feed).
+
 SAM.gov requires a public API key for the Opportunities API. Keep that key out of source control and Terraform state:
 
 ```bash

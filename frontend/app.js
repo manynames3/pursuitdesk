@@ -1,3 +1,9 @@
+import { pipelineStatus, clientAlignment } from "./pipeline.mjs?v=20261212-2";
+import { privateSession } from "./session.mjs?v=20261212-2";
+
+const privateConfig = window.PURSUITDESK_LOGIN;
+let session;
+
 const apiBaseUrl = window.CAPTUREOS_API_BASE_URL || "";
 const mobileWorkspaceQuery = window.matchMedia("(max-width: 820px)");
 const desktopOpportunityPageSize = 25;
@@ -194,7 +200,7 @@ async function selectClient(slug) {
   backgroundProposalJobs.clear();
   selectedTenantSlug = slug;
   els.teamSelect.value = slug;
-  localStorage.setItem("captureosTenantSlug", slug);
+  if (!privateConfig) localStorage.setItem("captureosTenantSlug", slug);
   els.proposalNotifications.replaceChildren();
   els.reminderForm.reset();
   document.querySelector("#reminder-feedback").textContent = "";
@@ -311,6 +317,23 @@ async function initialize() {
   els.loadMore.hidden = true;
   clearAnalysis("Loading opportunities...");
   try {
+    if (privateConfig && !session) {
+      els.teamSelect.replaceChildren();
+      els.workspaceReadiness.textContent = "Checking protected workspace...";
+      els.demoFlowStart.hidden = true;
+      session = await privateSession(privateConfig, apiBaseUrl, els.workspaceReadiness);
+      if (!session) {
+        setApiStatus("Sign in required");
+        clearAnalysis("Sign in to view your workspace");
+        return;
+      }
+      const signOut = document.createElement("button");
+      signOut.textContent = "End session";
+      signOut.className = "secondary compact-button";
+      signOut.onclick = () => location.reload();
+      els.apiStatus.after(signOut);
+      window.setTimeout(() => location.reload(), Math.min(2147483647, session.expires - Date.now()));
+    }
     await loadCustomerTeams();
   } catch {
     setApiStatus("Unavailable");
@@ -329,7 +352,7 @@ async function initialize() {
 async function loadCustomerTeams() {
   const data = await fetchJson(`${apiBaseUrl}/api/v1/customer-teams`);
   if (!data.items?.length) throw new Error("No client profiles available");
-  customerTeams = data.items.map(normalizeTeam);
+  customerTeams = privateConfig ? data.items : data.items.map(normalizeTeam);
   if (!customerTeams.some(team => team.tenant_slug === selectedTenantSlug)) {
     selectedTenantSlug = customerTeams[0].tenant_slug;
   }
@@ -355,7 +378,7 @@ async function loadConsultantWorkspace() {
     els.whiteLabelForm.inert = false;
   } catch {
     if (version !== workspaceVersion) return;
-    els.workspaceReadiness.innerHTML = '<span>Public demo. Client details unavailable.</span><button type="button" class="secondary compact-button">Retry</button>';
+    els.workspaceReadiness.innerHTML = '<span>Client details unavailable.</span><button type="button" class="secondary compact-button">Retry</button>';
     els.workspaceReadiness.querySelector("button").onclick = loadConsultantWorkspace;
   }
 }
@@ -496,8 +519,10 @@ async function updateWorkflow(goNoGo) {
   if (!currentOpportunityId) return;
   const isGo = goNoGo === "go";
   const isNoGo = goNoGo === "no_go";
+  const baseline = currentAnalysis?.competitive_baseline;
   const payload = {
     go_no_go: goNoGo,
+    displayed_pwin: isGo && baseline?.p_win_display_mode === "p_win_range" ? baseline.estimated_p_win : undefined,
     status: isGo ? "qualifying" : isNoGo ? "no_bid" : "tracking",
     priority: isGo ? "high" : isNoGo ? "low" : "medium",
     stage: isGo ? "Gate 2: Teaming" : isNoGo ? "Closed: No-bid" : "Qualification",
@@ -1459,6 +1484,7 @@ function activeOpportunityFilters() {
 }
 
 function renderConsultantWorkspace(workspace) {
+  renderPipelineStatus(workspace);
   const portfolio = workspace.portfolio || {};
   const active = workspace.active_client || {};
   const readiness = active.readiness || {};
@@ -1595,8 +1621,19 @@ function renderConsultantWorkspace(workspace) {
   renderMonitoringAlerts(workspace.ingest_alerts || {});
 }
 
+function renderPipelineStatus(workspace) {
+  const status = pipelineStatus(workspace?.data_freshness);
+  const indicator = document.querySelector("#pipeline-freshness");
+  indicator.textContent = status.text;
+  indicator.classList.toggle("warning", status.warning);
+}
+
+window.setInterval(() => renderPipelineStatus(consultantWorkspace), 60000);
+
 function renderWorkspaceReadiness(trust = {}) {
   const authenticated = trust.auth_mode === "jwt";
+  els.demoFlowStart.hidden = authenticated;
+  els.clientIntake.hidden = authenticated;
   els.workspaceReadiness.innerHTML = authenticated
     ? '<span class="badge ready">Authenticated</span>'
     : '<span class="badge info">Public demo</span><span>Shared workspace. Use fictional client data only.</span>';
@@ -1654,7 +1691,7 @@ function renderDemoFlow(steps) {
 
 function renderMonitoringAlerts(alerts) {
   const items = alerts.items || [];
-  const liveItems = items.filter((item) => item.source_mode === "live_api" && item.severity !== "info");
+  const liveItems = items.filter((item) => item.severity !== "info");
   els.monitoringAlerts.innerHTML = `
     <div class="row compact">
       <div class="row-title">
@@ -1729,7 +1766,7 @@ function renderAnalysis(data) {
   els.analysisSubhead.textContent = [
     opportunity.funding_agency_name,
     `${opportunity.naics_code || "--"}/${opportunity.psc_code || "--"}`,
-    evidenceCoverage(data.evidence),
+    opportunity.solicitation_number,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -1785,7 +1822,14 @@ function renderNextAction(data = {}) {
   };
 
   if (currentOpportunityId) {
-    if (decision === "go") {
+    if (decision !== "no_go" && data.competitive_baseline?.p_win_display_mode === "capture_fit") {
+      next = {
+        title: "Review the agency’s requested response",
+        detail: "This is an early notice. Check for questions, a capability statement request or a future solicitation.",
+        label: "Review notice",
+        action: "evidence",
+      };
+    } else if (decision === "go") {
       next = {
         title: "Draft the first proposal section",
         detail: "A Go decision is recorded. Open Proposal Writer after validating the evidence and client capacity.",
@@ -1853,23 +1897,17 @@ function renderOpportunitySummary(data) {
   const opportunity = data.opportunity || {};
   const action = data.recommended_action || {};
   const baseline = data.competitive_baseline || {};
-  const score = data.customer_score || {};
   const evidence = data.evidence || {};
   const risks = (action.risks || []).filter(Boolean);
-  const fitFactors = (score.factors || []).filter((factor) => factor.label || factor.evidence);
   const value = currencyRange(opportunity.estimated_value_min, opportunity.estimated_value_max);
   const deadline = formatDate(opportunity.response_deadline);
-  const actionLabel = action.action ? titleCase(action.action) : "Review";
-  const topFactor = fitFactors[0];
 
   els.summaryMatters.textContent = [
-    opportunity.funding_agency_name || "Agency pending",
+    opportunity.opportunity_type || opportunity.base_type,
     value !== "--" ? value : "",
     deadline !== "--" ? `due ${deadline}` : "",
-  ].filter(Boolean).join(" · ") || "Agency, value, and deadline pending.";
-  els.summaryPursue.textContent = action.rationale
-    ? `${actionLabel}: ${action.rationale}`
-    : topFactor?.evidence || "Pursuit rationale pending.";
+  ].filter(Boolean).join(" · ") || "Notice type, value and deadline pending.";
+  els.summaryPursue.textContent = clientAlignment(opportunity, data.customer_profile);
   if (!opportunity.response_deadline) risks.push("Confirm the response deadline on SAM.gov.");
   if (value === "--") risks.push("Contract value is undisclosed. Verify the budget before committing.");
   els.summaryRisks.textContent = risks.length
@@ -2252,6 +2290,10 @@ function wait(ms) {
 }
 
 function requestHeaders(headers = {}) {
+  if (privateConfig) {
+    if (!session || session.expires <= Date.now()) throw new Error("Sign in required");
+    return { ...headers, Authorization: "Bearer " + session.bearer };
+  }
   const team = selectedTeam();
   return {
     "x-captureos-tenant": selectedTenantSlug,
@@ -2364,6 +2406,7 @@ function formatBillingStatus(status) {
 }
 
 function formatSourceMode(mode) {
+  if (mode === "daily_extract") return "Daily public file";
   if (mode === "live_api") return "Live API";
   if (mode === "customer_import") return "Client import";
   if (mode === "mock_seed") return "Imported baseline";
@@ -2443,7 +2486,7 @@ function reportOpportunityLine(opp) {
     opp.funding_agency_name || "Agency pending",
     `${opp.naics_code || "--"}/${opp.psc_code || "--"}`,
     `${percent(opp.dashboard_relevance_score)} profile fit`,
-    `${pwinDisplay(action)} advisory P-win`,
+    action.p_win_display_mode === "capture_fit" ? pwinDisplay(action) : `${pwinDisplay(action)} advisory P-win`,
   ].join("; ");
   const source = sourceUrl ? ` Source: ${sourceUrl}` : " Source: source link pending";
   return `- ${opp.title || "Opportunity"}: ${titleCase(action.action || "watch")} | ${fitContext}. Rationale: ${action.rationale || "Review source details and client capacity."}${source}`;

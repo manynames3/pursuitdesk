@@ -1,0 +1,17 @@
+name: SAM.gov feed health
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-feed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v7
+      - name: Verify source watermark and visible pipeline
+        run: python3 scripts/check_feed.py

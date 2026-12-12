@@ -4,6 +4,20 @@ from src import api_v1_endpoints as api
 
 
 class PWinScoringTests(unittest.TestCase):
+    def test_unverified_set_aside_blocks_prime_recommendation(self):
+        notice = {"opportunity_type": "Solicitation", "set_aside_code": "SDVOSB", "ui_link": "https://sam.gov"}
+        baseline = {"estimated_p_win": 0.4}
+        profile = {"set_aside_eligibilities": ["VOSB"]}
+        score = api._customer_score_breakdown(profile, notice, baseline, {})
+        score["profile_fit_score"] = 0.9
+        result = api._opportunity_recommended_action(notice, baseline, score)
+        self.assertEqual(result["action"], "watch")
+        self.assertIn("SDVOSB", result["risks"][0])
+
+    def test_airfield_is_not_an_rfi(self):
+        self.assertFalse(api._is_market_research_opportunity({"title": "Airfield support"}))
+        self.assertTrue(api._is_market_research_opportunity({"title": "RFI: support"}))
+
     def test_pipeline_pwin_is_low_confidence_range(self):
         estimate = api._pipeline_pwin_estimate({
             "dashboard_relevance_score": 0.95,

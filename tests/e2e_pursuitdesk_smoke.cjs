@@ -21,7 +21,11 @@ const targetUrl = process.env.PURSUITDESK_E2E_URL || "http://127.0.0.1:4173/inde
     const tenant = request.headers()["x-captureos-tenant"];
     const send = (json, status = 200) => route.fulfill({ json, status });
     if (url.pathname.endsWith("/customer-teams")) return send({ items: teams });
-    if (url.pathname.endsWith("/consultant/workspace")) return send({ active_client: { tenant_slug: tenant } });
+    if (url.pathname.endsWith("/consultant/workspace")) return send({
+      active_client: { tenant_slug: tenant },
+      data_freshness: [{ source_system: "SAM.gov", dataset_name: "Opportunities", source_mode: "live_api",
+        sync_status: "ready", freshness_state: "stale", last_successful_sync_at: "2026-01-01T00:00:00Z" }],
+    });
     if (url.pathname.endsWith("/proposal-writer")) {
       const payload = request.postDataJSON();
       draft = {
@@ -65,6 +69,7 @@ const targetUrl = process.env.PURSUITDESK_E2E_URL || "http://127.0.0.1:4173/inde
   await page.waitForSelector("#pwin:visible");
 
   assert.match(await page.title(), /PursuitDesk/);
+  await page.waitForSelector('#pipeline-freshness.warning:text("stale")');
   assert.equal(await page.locator(".filter-panel").evaluate((element) => element.open), true);
   assert.match(await page.locator("#advisor-workflow").innerText(), /CLIENT/);
   assert.match(await page.locator("#proposal-job-status").innerText(), /proposal draft/i);
@@ -151,6 +156,43 @@ const targetUrl = process.env.PURSUITDESK_E2E_URL || "http://127.0.0.1:4173/inde
 
   assert.match(await page.locator("#next-action-title").innerText(), /Validate evidence|Draft|Watch|Confirm|Move/i);
   assert.deepEqual(messages.filter(m => !m.includes("net::ERR_FAILED")), []);
+  const privatePage = await browser.newPage();
+  await privatePage.addInitScript(() => {
+    window.PURSUITDESK_LOGIN = {
+      clientId: "test", authorizationEndpoint: "https://issuer.invalid/login",
+      tokenEndpoint: "https://issuer.invalid/token",
+    };
+  });
+  const root = "https://private.invalid/";
+  const requests = [];
+  await privatePage.route("**/*", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin === "https://private.invalid") {
+      return route.fulfill({ path: "frontend/" + (url.pathname.slice(1) || "index.html") });
+    }
+    if (url.pathname === "/api/v1/health") return route.fulfill({ json: { auth_required: true } });
+    if (url.pathname === "/token") {
+      requests.push("token");
+      return route.fulfill({ json: { access_token: "fixture", expires_in: 600, token_type: "Bearer" } });
+    }
+    if (url.pathname === "/api/v1/customer-teams") {
+      requests.push([request.headers().authorization, request.headers()["x-captureos-tenant"]]);
+      return route.fulfill({ json: { items: [] } });
+    }
+    return route.abort();
+  });
+  await privatePage.goto(root);
+  await privatePage.getByRole("button", { name: "Sign in", exact: true }).waitFor();
+  await privatePage.goto(root + "?code=invalid&state=bad");
+  await privatePage.waitForSelector("#api-status:text('Unavailable')");
+  assert.deepEqual(requests, []);
+  await privatePage.evaluate(() => sessionStorage.setItem("pursuitdesk.login",
+    JSON.stringify({ verifier: "fixture", state: "ok", created: Date.now() })));
+  await privatePage.goto(root + "?code=valid&state=ok");
+  await privatePage.waitForSelector("#api-status:text('Unavailable')");
+  assert.deepEqual(requests, ["token", ["Bearer fixture", undefined]]);
+  assert.equal(await privatePage.evaluate(() => sessionStorage.length), 0);
   await browser.close();
 })().catch(async (error) => {
   console.error(error);

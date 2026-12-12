@@ -3,7 +3,7 @@
 ## Routine Checks
 
 - Open the frontend at `https://pursuitdesk.pages.dev/`.
-- Confirm the API status pill changes to `Live API`.
+- Confirm the API status changes to `Connected`.
 - Select a client profile and confirm active opportunities load.
 - Select an opportunity and confirm P-win range, evidence, decision guidance, and proposal history render.
 - Submit a Proposal Writer job and confirm the background notification appears when the draft is ready.
@@ -27,7 +27,8 @@ curl -sS 'https://n2qx0wcyg8.execute-api.us-east-1.amazonaws.com/api/v1/proposal
 
 ## Common Failure Modes
 
-- **Frontend shows offline mode:** verify `frontend/config.js`, API Gateway availability, and CORS settings.
+- **Unavailable** means a read failed. Retry and check `frontend/config.js`, API Gateway responses and CORS settings.
+- **Limited analysis** can follow a historical query timeout. Check API Lambda logs for `Capture query timed out`, review database load and retry the opportunity before relying on historical signals.
 - **No active opportunities:** check SAM.gov ingestion status, filters, and source freshness rows.
 - **Proposal job is slow:** review Proposal Writer Lambda logs and Bedrock model access. Jobs are async, so users can continue working while polling continues.
 - **Proposal job fails:** inspect DynamoDB job error fields, Proposal Writer Lambda logs, and Bedrock permission/model availability.

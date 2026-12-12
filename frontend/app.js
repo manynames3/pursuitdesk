@@ -26,38 +26,12 @@ const proposalSections = [
   },
 ];
 
-const offlineStatusLabel = "Offline mode";
-
-const fallbackOpportunities = [
-  {
-    opportunity_id: "6d3cabc7-5170-4378-8c7e-46af9c216663",
-    notice_id: "affa8684215e4acda30c8179fe9125c1",
-    title: "Interferometric Displacement Measuring System",
-    naics_code: "334516",
-    psc_code: "6650",
-    funding_agency_name: "ENERGY, DEPARTMENT OF",
-    estimated_value_min: null,
-    estimated_value_max: null,
-    response_deadline: "2026-05-22T22:00:00Z",
-    dashboard_relevance_score: 0.42,
-    ui_link: "https://sam.gov/opp/affa8684215e4acda30c8179fe9125c1/view",
-    posted_at: "2026-05-16T00:00:00Z",
-  },
-  {
-    opportunity_id: "9fdba1d65c4542fc852a10dc470df999",
-    notice_id: "9fdba1d65c4542fc852a10dc470df999",
-    title: "Facility Investment Services - Arizona and New Mexico",
-    naics_code: "561210",
-    psc_code: "M1JZ",
-    funding_agency_name: "DEPT OF DEFENSE",
-    estimated_value_min: null,
-    estimated_value_max: null,
-    response_deadline: "2026-05-26T15:00:00Z",
-    dashboard_relevance_score: 0.38,
-    ui_link: "https://sam.gov/opp/9fdba1d65c4542fc852a10dc470df999/view",
-    posted_at: "2026-05-12T00:00:00Z",
-  },
-];
+let pipelineVersion = 0;
+let analysisVersion = 0;
+let workspaceVersion = 0;
+let clientVersion = 0;
+let appliedFilters = "";
+let loadingPipeline = true;
 
 const fallbackTeams = [
   {
@@ -83,67 +57,6 @@ const fallbackTeams = [
     target_psc_codes: ["1560", "1730", "5340", "5450", "9520", "9530", "9540"],
   },
 ];
-
-const fallbackAnalysis = {
-  opportunity: fallbackOpportunities[0],
-  customer_profile: {
-    company_name: "Apex Analytica Federal Growth Team",
-    contract_vehicles: ["GSA MAS IT", "OASIS+"],
-    clearance_levels: ["Secret"],
-    set_aside_eligibilities: ["Small Business"],
-  },
-  customer_score: {
-    company_adjusted_p_win: 0.18,
-    market_baseline_p_win: 0.16,
-    delta_vs_market: 0.02,
-    profile_fit_score: 0.45,
-    factors: [
-      { label: "NAICS fit", score: 0.45, evidence: "Live SAM.gov record available; customer fit pending enrichment" },
-      { label: "Agency relationship", score: 0.25, evidence: "No customer import matched in offline fallback mode" },
-      { label: "Contract vehicle posture", score: 0.35, evidence: "Vehicle requirements pending document extraction" },
-    ],
-  },
-  workflow: { status: "tracking", go_no_go: "undecided", priority: "medium", stage: "Qualification", owner_name: "Capture Lead" },
-  notes: [{ body: "Live SAM.gov fallback snapshot loaded. Full analysis requires the API to be reachable.", author_name: "Capture Lead", created_at: "2026-05-22T12:00:00Z" }],
-  competing_primes: [],
-  target_teaming_subs: [],
-  calc_plus_benchmarks: [
-    { labor_rate_id: "demo-rate-1", labor_category: "Cloud Architect", education_level: "Bachelor's", min_years_experience: 8, site: "CONUS", ceiling_hourly_rate: 221.4, percentile_75_hourly_rate: 192.13, benchmark_match_score: 1 },
-    { labor_rate_id: "demo-rate-2", labor_category: "Cyber Security Engineer", education_level: "Bachelor's", min_years_experience: 7, site: "CONUS", ceiling_hourly_rate: 212.49, percentile_75_hourly_rate: 183.17, benchmark_match_score: 0.9 },
-  ],
-  competitive_baseline: {
-    estimated_p_win: 0.18,
-    p_win_range: { low: 0.13, high: 0.23, label: "13-23%" },
-    p_win_display_mode: "p_win_range",
-    confidence: "low",
-    historical_match_count: 0,
-    total_matched_obligation: 0,
-  },
-  market_baseline: { estimated_p_win: 0.16, p_win_range: { low: 0.11, high: 0.21, label: "11-21%" } },
-  evidence: {
-    coverage: { opportunity: 1, award: 0, subaward: 0, labor_rate: 2 },
-    items: [
-      { evidence_type: "opportunity", source_system: "SAM.gov", source_title: "Interferometric Displacement Measuring System", source_url: "https://sam.gov/opp/affa8684215e4acda30c8179fe9125c1/view", explanation: "Live SAM.gov opportunity snapshot used when the API is temporarily unreachable.", confidence: 1 },
-    ],
-    score_factors: [],
-  },
-  data_freshness: [
-    { source_system: "SAM.gov", dataset_name: "Opportunities", source_mode: "live_api", freshness_state: "fresh", last_successful_sync_at: "2026-05-22T12:00:00Z", record_count: 981 },
-    { source_system: "FSRS", dataset_name: "Subaward Reporting", source_mode: "live_api", freshness_state: "fresh", last_successful_sync_at: "2026-05-24T06:44:00Z", record_count: 488 },
-    { source_system: "GSA CALC+", dataset_name: "Labor Rate Benchmarks", source_mode: "live_api", freshness_state: "fresh", last_successful_sync_at: "2026-05-24T06:44:00Z", record_count: 646 },
-    { source_system: "USAspending", dataset_name: "Contract Awards", source_mode: "live_api", freshness_state: "fresh", last_successful_sync_at: "2026-05-24T06:44:00Z", record_count: 925 },
-  ],
-  past_performance: [
-    { contract_number: "RAF-FA8773-24-F-0112", title: "Zero Trust Platform Engineering", role: "subcontractor", agency_name: "Department of the Air Force", obligated_amount: 18400000 },
-    { contract_number: "RAF-W56KGY-25-F-0041", title: "Mission Data Fabric DevSecOps", role: "subcontractor", agency_name: "Department of the Army", obligated_amount: 22900000 },
-  ],
-  billing: { subscription_status: "trialing", current_period_ends_at: "2026-06-21T12:00:00Z" },
-  compliance_controls: [
-    { control_key: "auth.jwt", control_family: "Access Control", control_name: "JWT issuer, audience, and JWKS validation", implementation_status: "implemented" },
-    { control_key: "audit.workflow", control_family: "Audit", control_name: "Workflow mutation audit trail", implementation_status: "implemented" },
-  ],
-  security_context: { tenant_name: "Apex Analytica Federal Growth Team", role: "capture_manager", auth_mode: "workspace_session" },
-};
 
 let currentOpportunityId = null;
 let currentAnalysis = null;
@@ -274,19 +187,47 @@ const els = {
   notes: document.querySelector("#notes"),
 };
 
-els.teamSelect.addEventListener("change", async () => {
-  selectedTenantSlug = els.teamSelect.value;
-  localStorage.setItem("captureosTenantSlug", selectedTenantSlug);
-  currentOpportunityId = null;
-  currentAnalysis = null;
-  closeProposalWriter();
-  setProposalDraft("");
-  els.proposalWriterOpen.disabled = true;
-  await loadConsultantWorkspace();
-  await loadOpportunities({ append: false });
-});
+els.teamSelect.addEventListener("change", () => selectClient(els.teamSelect.value));
+
+async function selectClient(slug) {
+  clientVersion++;
+  backgroundProposalJobs.clear();
+  selectedTenantSlug = slug;
+  els.teamSelect.value = slug;
+  localStorage.setItem("captureosTenantSlug", slug);
+  els.proposalNotifications.replaceChildren();
+  els.reminderForm.reset();
+  document.querySelector("#reminder-feedback").textContent = "";
+  setProposalJobStatus();
+  setBrandSaveStatus("", "");
+  consultantWorkspace = null;
+  renderConsultantWorkspace({});
+  els.exportClientReport.disabled = true;
+  els.whiteLabelForm.inert = true;
+  await Promise.all([loadConsultantWorkspace(), loadOpportunities(), loadProposalLibrary(true)]);
+}
+
 function applyOpportunityFilters() {
-  loadOpportunities({ append: false });
+  if (els.refresh.disabled) return;
+  const search = valueOf("#search");
+  const min = valueOf("#min-value");
+  const max = valueOf("#max-value");
+  const errors = [
+    [search && (search.length < 2 || search.length > 180), "#search", "Enter 2 to 180 characters."],
+    [splitCodes(valueOf("#naics")).some(code => !/^\d{2,6}$/.test(code)), "#naics", "Enter NAICS codes with 2 to 6 digits."],
+    [splitCodes(valueOf("#psc")).some(code => !/^[A-Z0-9]{1,4}$/.test(code)), "#psc", "Enter PSC codes with up to 4 letters or digits."],
+    ...["#min-value", "#max-value"].map(id => [valueOf(id) && !/^\d+(\.\d+)?$/.test(valueOf(id)), id, "Enter a positive dollar amount or zero."]),
+    [min && max && Number(min) > Number(max), "#max-value", "Maximum value must be at least the minimum."],
+  ];
+  const invalid = errors.find(([failed]) => failed);
+  if (invalid) {
+    const input = document.querySelector(invalid[1]);
+    input.setCustomValidity(invalid[2]);
+    input.reportValidity();
+    input.setCustomValidity("");
+    return;
+  }
+  loadOpportunities();
 }
 
 function clearOpportunityFilters() {
@@ -308,6 +249,7 @@ document.querySelectorAll("#search, #naics, #psc, #min-value, #max-value").forEa
 els.loadMore.addEventListener("click", () => loadOpportunities({ append: true }));
 els.opportunities.addEventListener("click", (event) => {
   if (event.target.closest("[data-clear-filters]")) clearOpportunityFilters();
+  if (event.target.closest("[data-retry-pipeline]")) loadOpportunities();
 });
 els.trackGo.addEventListener("click", () => updateWorkflow("go"));
 els.trackNoGo.addEventListener("click", () => updateWorkflow("no_go"));
@@ -351,9 +293,10 @@ els.brandEmail.addEventListener("input", updateBrandPreviewFromInputs);
 document.querySelector('a[href="#operations-drawer"]')?.addEventListener("click", () => {
   if (els.operationsDrawer) els.operationsDrawer.open = true;
 });
-if (window.location.hash === "#operations-drawer" && els.operationsDrawer) {
+document.querySelector('a[href="#proposal-library"]').addEventListener("click", () => {
   els.operationsDrawer.open = true;
-}
+});
+if (["#operations-drawer", "#proposal-library"].includes(window.location.hash)) els.operationsDrawer.open = true;
 
 renderProposalSectionCards();
 setProposalJobStatus(proposalJobState);
@@ -361,21 +304,34 @@ applyResponsiveWorkspaceDefaults();
 initialize();
 
 async function initialize() {
-  await loadCustomerTeams();
-  await loadConsultantWorkspace();
-  await loadOpportunities({ append: false });
+  els.teamSelect.disabled = true;
+  els.refresh.disabled = true;
+  els.operationsDrawer.inert = true;
+  els.exportClientReport.disabled = true;
+  els.loadMore.hidden = true;
+  clearAnalysis("Loading opportunities...");
+  try {
+    await loadCustomerTeams();
+  } catch {
+    setApiStatus("Unavailable");
+    els.workspaceReadiness.innerHTML = '<span>Client profiles unavailable.</span><button type="button" class="secondary compact-button">Retry</button>';
+    els.workspaceReadiness.querySelector("button").onclick = initialize;
+    els.opportunities.innerHTML = '<div class="empty">Waiting for a client profile.</div>';
+    clearAnalysis("Client profile unavailable");
+    return;
+  }
+  els.teamSelect.disabled = false;
+  els.refresh.disabled = false;
+  els.operationsDrawer.inert = false;
+  await selectClient(selectedTenantSlug);
 }
 
 async function loadCustomerTeams() {
-  try {
-    const data = await fetchJson(`${apiBaseUrl}/api/v1/customer-teams`);
-    customerTeams = data.items?.length ? data.items.map(normalizeTeam) : [...fallbackTeams];
-  } catch (error) {
-    customerTeams = [...fallbackTeams];
-  }
-  if (!customerTeams.some((team) => team.tenant_slug === selectedTenantSlug)) {
-    selectedTenantSlug = customerTeams[0]?.tenant_slug || "demo-growth";
-    localStorage.setItem("captureosTenantSlug", selectedTenantSlug);
+  const data = await fetchJson(`${apiBaseUrl}/api/v1/customer-teams`);
+  if (!data.items?.length) throw new Error("No client profiles available");
+  customerTeams = data.items.map(normalizeTeam);
+  if (!customerTeams.some(team => team.tenant_slug === selectedTenantSlug)) {
+    selectedTenantSlug = customerTeams[0].tenant_slug;
   }
   renderTeamSelect();
 }
@@ -388,37 +344,58 @@ function renderTeamSelect() {
 }
 
 async function loadConsultantWorkspace() {
+  const version = ++workspaceVersion;
   try {
-    consultantWorkspace = await fetchJson(`${apiBaseUrl}/api/v1/consultant/workspace`);
-    setApiStatus("Live API");
-  } catch (error) {
-    consultantWorkspace = buildFallbackWorkspace();
-    setApiStatus(offlineStatusLabel);
+    const workspace = await fetchJson(`${apiBaseUrl}/api/v1/consultant/workspace`);
+    if (version !== workspaceVersion) return;
+    if (workspace.active_client?.tenant_slug !== selectedTenantSlug) throw new Error("Wrong client");
+    consultantWorkspace = workspace;
+    renderConsultantWorkspace(workspace);
+    els.exportClientReport.disabled = false;
+    els.whiteLabelForm.inert = false;
+  } catch {
+    if (version !== workspaceVersion) return;
+    els.workspaceReadiness.innerHTML = '<span>Public demo. Client details unavailable.</span><button type="button" class="secondary compact-button">Retry</button>';
+    els.workspaceReadiness.querySelector("button").onclick = loadConsultantWorkspace;
   }
-  renderConsultantWorkspace(consultantWorkspace);
-  await loadProposalLibrary();
 }
 
 async function loadOpportunities({ append = false } = {}) {
-  const offset = append ? loadedOpportunities.length : 0;
-  const params = buildOpportunityParams(offset);
-
+  const version = ++pipelineVersion;
+  if (!append) {
+    appliedFilters = buildOpportunityParams(0).toString();
+    loadedOpportunities = [];
+    totalOpportunities = 0;
+    loadingPipeline = true;
+    clearAnalysis("Loading opportunities...");
+    els.opportunities.innerHTML = '<div class="empty" role="status">Finding opportunities...</div>';
+    els.opportunityCount.textContent = "--";
+    els.opportunityRange.textContent = "Loading pipeline...";
+    els.loadMore.hidden = true;
+  }
+  const params = new URLSearchParams(appliedFilters);
+  params.set("offset", String(loadedOpportunities.length));
   els.loadMore.disabled = true;
-
   let data;
   try {
-    data = await fetchJson(`${apiBaseUrl}/api/v1/opportunities/active?${params.toString()}`);
-    setApiStatus("Live API");
-  } catch (error) {
+    data = await fetchJson(`${apiBaseUrl}/api/v1/opportunities/active?${params}`);
+    if (version !== pipelineVersion) return;
+    setApiStatus("Connected");
+  } catch {
+    if (version !== pipelineVersion) return;
+    setApiStatus("Unavailable");
     if (append) {
-      setApiStatus(offlineStatusLabel);
-      renderOpportunities(loadedOpportunities, totalOpportunities);
+      els.loadMore.disabled = false;
+      els.opportunityRange.textContent = "Couldn't load more. Try again.";
       return;
     }
-    data = { items: fallbackOpportunities, pagination: { total: fallbackOpportunities.length } };
-    setApiStatus(offlineStatusLabel);
+    loadingPipeline = false;
+    clearAnalysis("Pipeline unavailable");
+    els.opportunityRange.textContent = "No results loaded";
+    els.opportunities.innerHTML = '<div class="empty actionable-empty" role="alert">Could not load opportunities.<button class="secondary compact-button" data-retry-pipeline>Retry</button></div>';
+    return;
   }
-
+  loadingPipeline = false;
   const incoming = data.items || [];
   loadedOpportunities = append ? [...loadedOpportunities, ...incoming] : incoming;
   totalOpportunities = Number(data.pagination?.total ?? loadedOpportunities.length);
@@ -426,6 +403,11 @@ async function loadOpportunities({ append = false } = {}) {
   const first = append ? null : loadedOpportunities[0];
   if (first) {
     await loadAnalysis(first.opportunity_id || first.notice_id);
+  } else if (!append) {
+    clearAnalysis("No opportunity selected");
+    els.analysisSubhead.textContent = "Adjust or clear the filters to review a pursuit.";
+  } else {
+    setActiveOpportunity(currentOpportunityId);
   }
 }
 
@@ -446,54 +428,61 @@ function buildOpportunityParams(offset) {
   return params;
 }
 
+function clearAnalysis(message) {
+  analysisVersion++;
+  currentOpportunityId = null;
+  currentAnalysis = null;
+  decisionSavePending = false;
+  closeProposalWriter();
+  setProposalGenerating(false);
+  setProposalDraft("");
+  if (proposalJobState.status === "ready") setProposalJobStatus();
+  setProposalError("");
+  renderAnalysis({});
+  els.analysisTitle.textContent = message;
+  els.analysisSubhead.textContent = "";
+  els.exportBrief.disabled = true;
+  els.proposalHistory.replaceChildren();
+  document.querySelector("#capture-panel").classList.add("is-empty");
+  document.querySelector("#retry-analysis").hidden = true;
+}
+
 async function loadAnalysis(opportunityId, options = {}) {
-  currentOpportunityId = opportunityId;
+  clearAnalysis(findLoadedOpportunity(opportunityId)?.title || "Loading opportunity...");
+  const version = analysisVersion;
+  els.analysisSubhead.textContent = "Checking evidence and saved decisions...";
   setActiveOpportunity(opportunityId);
-  const selectedOpportunity = findLoadedOpportunity(opportunityId);
+  if (options.focusAnalysis) focusAnalysisPanel();
+  const retry = document.querySelector("#retry-analysis");
+  retry.onclick = () => loadAnalysis(opportunityId);
+  const url = `${apiBaseUrl}/api/v1/capture-analysis/${encodeURIComponent(opportunityId)}`;
   let data;
   try {
-    data = await fetchJson(`${apiBaseUrl}/api/v1/capture-analysis/${encodeURIComponent(opportunityId)}`);
-    setApiStatus("Live API");
-  } catch (error) {
-    const fallback = buildFallbackAnalysis(selectedOpportunity, opportunityId);
-    data = {
-      ...fallback,
-      opportunity: selectedOpportunity || fallbackOpportunities.find((item) => item.opportunity_id === opportunityId) || fallback.opportunity,
-      competing_primes: selectedOpportunity ? [] : fallback.competing_primes,
-      target_teaming_subs: selectedOpportunity ? [] : fallback.target_teaming_subs,
-      competitive_baseline: selectedOpportunity
-        ? {
-            estimated_p_win: selectedTenantSlug === "metal-fabrication-shop" ? 0.22 : 0.18,
-            confidence: "low",
-            historical_match_count: 0,
-            total_matched_obligation: 0,
-          }
-        : fallback.competitive_baseline,
-      evidence: selectedOpportunity
-        ? {
-            coverage: { opportunity: 1 },
-            items: [{
-              evidence_type: "opportunity",
-              source_system: "SAM.gov",
-              source_title: selectedOpportunity.title,
-              source_url: selectedOpportunity.ui_link,
-              source_record_date: selectedOpportunity.posted_at,
-              naics_code: selectedOpportunity.naics_code,
-              psc_code: selectedOpportunity.psc_code,
-              explanation: "Live SAM.gov opportunity selected; full capture analysis is pending enrichment.",
-            }],
-            score_factors: [],
-          }
-        : fallback.evidence,
-    };
-    setApiStatus(offlineStatusLabel);
+    data = await fetchJson(url).catch(error => {
+      if (version !== analysisVersion || ![502, 503, 504].includes(error.status)) throw error;
+      return fetchJson(url);
+    });
+    if (version !== analysisVersion) return;
+    if (![data.opportunity?.opportunity_id, data.opportunity?.notice_id].includes(opportunityId)) throw new Error("Wrong opportunity");
+  } catch {
+    if (version !== analysisVersion) return;
+    setApiStatus("Limited");
+    els.analysisSubhead.textContent = "Analysis unavailable. Retry to check evidence and saved decisions.";
+    retry.hidden = false;
+    return;
   }
+  currentOpportunityId = opportunityId;
   currentAnalysis = data;
-  setProposalDraft("");
-  setProposalError("");
+  document.querySelector("#capture-panel").classList.remove("is-empty");
+  els.exportBrief.disabled = false;
   renderAnalysis(data);
-  await loadOpportunityProposalHistory(opportunityId);
-  if (options.focusAnalysis) focusAnalysisPanel();
+  const limited = data.metadata?.analysis_mode === "structural_only_timeout";
+  if (limited) {
+    els.analysisSubhead.textContent += " · Historical search timed out. Estimate uses notice and profile only.";
+    retry.hidden = false;
+  }
+  setApiStatus(limited ? "Limited" : "Connected");
+  loadOpportunityProposalHistory(opportunityId);
 }
 
 function findLoadedOpportunity(opportunityId) {
@@ -518,31 +507,37 @@ async function updateWorkflow(goNoGo) {
         ? "Advisor marked this opportunity as No-go."
         : "Advisor cleared the Go/No-go decision.",
   };
-  const optimisticWorkflow = { ...(currentAnalysis?.workflow || {}), ...payload };
-  applyWorkflowState(optimisticWorkflow);
+  const version = analysisVersion;
+  if (decisionSavePending) return;
   setDecisionSavePending(true);
+  els.decisionSummary.textContent = "Saving decision...";
   try {
     const result = await fetchJson(`${apiBaseUrl}/api/v1/opportunities/${encodeURIComponent(currentOpportunityId)}/track`, {
       method: "POST",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify(payload),
     });
-    applyWorkflowState(result.workflow || optimisticWorkflow);
-    setApiStatus("Live API");
-  } catch (error) {
-    setApiStatus(offlineStatusLabel);
-  } finally {
+    if (version !== analysisVersion) return;
+    if (result.workflow?.go_no_go !== goNoGo) throw new Error("Unconfirmed decision");
+    applyWorkflowState(result.workflow);
     setDecisionSavePending(false);
+  } catch {
+    if (version !== analysisVersion) return;
+    setDecisionSavePending(false);
+    els.decisionSummary.className = "decision-summary is-no-go";
+    els.decisionSummary.textContent = "Save not confirmed. Check the decision and retry.";
   }
 }
 
 async function exportBrief() {
   if (!currentOpportunityId) return;
   const filename = `${safeFilename(`capture-brief-${currentOpportunityId}`)}.pdf`;
-  const fallback = () => downloadBlob(createPdfBlob(renderLocalBrief(currentAnalysis || buildFallbackAnalysis())), filename);
+  const analysis = currentAnalysis;
+  const fallback = () => downloadBlob(createPdfBlob(renderLocalBrief(analysis)), filename);
   try {
     const response = await fetch(`${apiBaseUrl}/api/v1/capture-analysis/${encodeURIComponent(currentOpportunityId)}/brief.md`, {
       headers: requestHeaders({ accept: "text/markdown" }),
+      signal: AbortSignal.timeout(32000),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     downloadBlob(createPdfBlob(await response.text()), filename);
@@ -552,12 +547,14 @@ async function exportBrief() {
 }
 
 async function exportClientReport() {
-  const team = selectedTeam();
-  const filename = `${safeFilename(`pursuitdesk-client-report-${team.tenant_slug}`)}.pdf`;
-  const fallback = () => downloadBlob(createPdfBlob(renderLocalClientReport(consultantWorkspace || buildFallbackWorkspace())), filename);
+  const workspace = consultantWorkspace;
+  if (!workspace) return;
+  const filename = `${safeFilename(`pursuitdesk-client-report-${selectedTenantSlug}`)}.pdf`;
+  const fallback = () => downloadBlob(createPdfBlob(renderLocalClientReport(workspace)), filename);
   try {
     const response = await fetch(`${apiBaseUrl}/api/v1/consultant/client-report.md`, {
       headers: requestHeaders({ accept: "text/markdown" }),
+      signal: AbortSignal.timeout(32000),
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     downloadBlob(createPdfBlob(await response.text()), filename);
@@ -589,13 +586,26 @@ function openProposalWriter() {
   if (!currentOpportunityId) return;
   syncProposalWriterContext();
   els.proposalWriterOverlay.hidden = false;
+  document.querySelector("main").inert = true;
+  document.querySelector(".topbar").inert = true;
   document.body.classList.add("proposal-drawer-open");
-  els.proposalGenerate.focus();
+  const review = Boolean(els.proposalOutput.value);
+  const body = document.querySelector(".proposal-drawer-body");
+  if (review) {
+    document.querySelector(".proposal-output-panel").scrollIntoView({ block: "start" });
+  } else {
+    body.scrollTop = 0;
+  }
+  (review ? els.proposalViewPreview : els.proposalSectionSelect).focus({ preventScroll: true });
 }
 
 function closeProposalWriter() {
+  if (els.proposalWriterOverlay.hidden) return;
   els.proposalWriterOverlay.hidden = true;
+  document.querySelector("main").inert = false;
+  document.querySelector(".topbar").inert = false;
   document.body.classList.remove("proposal-drawer-open");
+  els.proposalWriterOpen.focus({ preventScroll: true });
 }
 
 function syncProposalWriterContext() {
@@ -608,6 +618,8 @@ function syncProposalWriterContext() {
 async function generateProposalDraft() {
   if (!currentOpportunityId) return;
 
+  const client = clientVersion;
+  const version = analysisVersion;
   const payload = buildProposalWriterPayload();
   setProposalGenerating(true, "Submitting proposal drafting job...");
   setProposalError("");
@@ -618,6 +630,11 @@ async function generateProposalDraft() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (client !== clientVersion) return;
+    if (version !== analysisVersion) {
+      if (response.job_id) trackBackgroundProposalJob(response.job_id, payload);
+      return;
+    }
     if (response.job_id) {
       setProposalGenerating(false);
       closeProposalWriter();
@@ -636,10 +653,11 @@ async function generateProposalDraft() {
       });
       trackBackgroundProposalJob(response.job_id, payload);
       refreshProposalHistories().catch(() => {});
-      setApiStatus("Live API");
       return;
     } else {
-      setProposalDraft(response.draft || renderLocalProposalDraft(payload));
+      if (!response.draft) throw new Error("Missing draft");
+      setProposalDraft(response.draft);
+      if (response.generation_mode?.includes("template")) setProposalError("Template draft. Verify every claim before export.");
       setProposalJobStatus({
         status: "ready",
         title: "Proposal draft ready",
@@ -648,10 +666,10 @@ async function generateProposalDraft() {
       setProposalGenerating(false);
       await refreshProposalHistories();
     }
-    setApiStatus("Live API");
   } catch (error) {
+    if (version !== analysisVersion) return;
     setProposalDraft(renderLocalProposalDraft(payload));
-    setProposalError("Live proposal job did not complete; showing a local structured draft from the active opportunity context.");
+    setProposalError("Only a local template is available. It is not saved in proposal history.");
     setProposalJobStatus({
       status: "ready",
       title: "Local structured draft ready",
@@ -669,13 +687,16 @@ async function refreshProposalHistories() {
 }
 
 async function pollProposalWriterJob(jobId, { updateDrawer = true, onStatus = null } = {}) {
+  const version = clientVersion;
   const startedAt = Date.now();
   const timeoutMs = 330000;
   let lastStatus = "queued";
 
   while (Date.now() - startedAt < timeoutMs) {
     await wait(lastStatus === "queued" ? 1200 : 2500);
+    if (version !== clientVersion) throw new Error("Client changed");
     const job = await fetchJson(`${apiBaseUrl}/api/v1/proposal-writer/jobs/${encodeURIComponent(jobId)}`);
+    if (version !== clientVersion) throw new Error("Client changed");
     lastStatus = job.status || lastStatus;
     if (onStatus) onStatus(lastStatus, job);
     if (lastStatus === "succeeded") {
@@ -695,6 +716,7 @@ async function pollProposalWriterJob(jobId, { updateDrawer = true, onStatus = nu
 
 function trackBackgroundProposalJob(jobId, payload) {
   if (!jobId || backgroundProposalJobs.has(jobId)) return;
+  const version = clientVersion;
   backgroundProposalJobs.set(jobId, { payload, startedAt: Date.now() });
   pollProposalWriterJob(jobId, {
     updateDrawer: false,
@@ -708,26 +730,28 @@ function trackBackgroundProposalJob(jobId, payload) {
       });
     },
   })
-    .then(async (job) => {
+    .then((job) => {
+      if (version !== clientVersion) return;
       backgroundProposalJobs.delete(jobId);
-      await refreshProposalHistories();
+      refreshProposalHistories();
       setProposalJobStatus({
         status: "ready",
-        title: "Proposal draft ready",
+        title: job.generation_mode?.includes("template") ? "Template ready for review" : "Proposal draft ready",
         detail: job.opportunity_title || payload.opportunity_title || "Open the draft from proposal history to review and export.",
       });
       showProposalNotification({
         type: "success",
-        title: "Proposal draft ready",
+        title: job.generation_mode?.includes("template") ? "Template ready for review" : "Proposal draft ready",
         message: job.opportunity_title || payload.opportunity_title || "Your draft is ready to review and export.",
         jobId,
         action: "open",
         actionLabel: "Open draft",
       });
     })
-    .catch(async (error) => {
+    .catch((error) => {
+      if (version !== clientVersion) return;
       backgroundProposalJobs.delete(jobId);
-      await refreshProposalHistories();
+      refreshProposalHistories();
       setProposalJobStatus({
         status: "failed",
         title: "Proposal draft needs attention",
@@ -744,15 +768,23 @@ function trackBackgroundProposalJob(jobId, payload) {
     });
 }
 
-async function loadProposalLibrary() {
+async function loadProposalLibrary(resume = false) {
+  const version = clientVersion;
   renderProposalJobs(els.proposalLibrary, [], { loading: true, emptyMessage: "Loading proposal library..." });
   try {
     const data = await fetchProposalJobs({ limit: 10 });
+    if (version !== clientVersion) return;
+    if (resume) {
+      for (const job of data.items || []) {
+        if (["queued", "running"].includes(job.status)) trackBackgroundProposalJob(job.job_id, job);
+      }
+    }
     renderProposalJobs(els.proposalLibrary, data.items || [], {
       emptyMessage: "Completed proposal drafts for this client will appear here.",
       showOpportunity: true,
     });
   } catch (error) {
+    if (version !== clientVersion) return;
     renderProposalJobs(els.proposalLibrary, [], {
       emptyMessage: "Proposal library is unavailable right now.",
     });
@@ -760,6 +792,7 @@ async function loadProposalLibrary() {
 }
 
 async function loadOpportunityProposalHistory(opportunityId) {
+  const version = analysisVersion;
   if (!opportunityId) {
     renderProposalJobs(els.proposalHistory, [], { emptyMessage: "Select an opportunity to see proposal history." });
     return;
@@ -767,10 +800,12 @@ async function loadOpportunityProposalHistory(opportunityId) {
   renderProposalJobs(els.proposalHistory, [], { loading: true, emptyMessage: "Loading proposal history..." });
   try {
     const data = await fetchProposalJobs({ opportunityId, limit: 8 });
+    if (version !== analysisVersion) return;
     renderProposalJobs(els.proposalHistory, data.items || [], {
       emptyMessage: "No proposal drafts have been generated for this opportunity yet.",
     });
   } catch (error) {
+    if (version !== analysisVersion) return;
     renderProposalJobs(els.proposalHistory, [], {
       emptyMessage: "Proposal history is unavailable right now.",
     });
@@ -841,6 +876,7 @@ function setProposalJobStatus(state = {}) {
 }
 
 async function handleProposalHistoryAction(event) {
+  const version = analysisVersion;
   const button = event.target.closest("[data-proposal-action]");
   if (!button) return;
   const jobId = button.dataset.jobId;
@@ -852,6 +888,7 @@ async function handleProposalHistoryAction(event) {
   button.textContent = "Loading...";
   try {
     const job = await fetchProposalJob(jobId);
+    if (version !== analysisVersion) return;
     if (!job.draft) throw new Error("Proposal draft is not available.");
     if (action === "pdf") {
       downloadBlob(createPdfBlob(normalizeProposalMarkdown(job.draft)), `${proposalJobFilename(job)}.pdf`);
@@ -863,7 +900,8 @@ async function handleProposalHistoryAction(event) {
     }
     await openProposalJob(job);
   } catch (error) {
-    setProposalError("Could not load that proposal draft.");
+    if (version !== analysisVersion) return;
+    showProposalNotification({ type: "error", title: "Draft unavailable", message: "Try opening the draft again." });
   } finally {
     button.disabled = false;
     button.textContent = originalText;
@@ -892,6 +930,7 @@ function showProposalNotification({ type = "info", title, message, jobId = "", a
 }
 
 async function handleProposalNotificationAction(event) {
+  const version = clientVersion;
   const button = event.target.closest("[data-proposal-notification-action]");
   if (!button) return;
   const action = button.dataset.proposalNotificationAction;
@@ -900,7 +939,8 @@ async function handleProposalNotificationAction(event) {
     return;
   }
   if (action === "proposals") {
-    window.location.hash = "#proposal-history";
+    els.operationsDrawer.open = true;
+    window.location.hash = "#proposal-library";
     els.proposalNotifications.innerHTML = "";
     return;
   }
@@ -909,10 +949,12 @@ async function handleProposalNotificationAction(event) {
     button.textContent = "Opening...";
     try {
       const job = await fetchProposalJob(button.dataset.jobId);
+      if (version !== clientVersion) return;
       if (!job.draft) throw new Error("Proposal draft is not available.");
       await openProposalJob(job);
       els.proposalNotifications.innerHTML = "";
     } catch (error) {
+      if (version !== clientVersion) return;
       button.disabled = false;
       button.textContent = "Open draft";
       showProposalNotification({
@@ -929,13 +971,16 @@ async function handleProposalNotificationAction(event) {
 
 async function openProposalJob(job) {
   if (job.opportunity_id && job.opportunity_id !== currentOpportunityId) {
+    const version = clientVersion;
     await loadAnalysis(job.opportunity_id);
+    if (version !== clientVersion) return;
+    if (currentOpportunityId !== job.opportunity_id) throw new Error("Could not open the associated opportunity.");
   }
   const sectionKey = sectionKeyFromLabel(job.target_section);
   if (sectionKey) selectProposalSection(sectionKey);
   syncProposalWriterContext();
   setProposalDraft(job.draft || "");
-  setProposalError("");
+  setProposalError(job.generation_mode?.includes("template") ? "Template draft. Verify every claim before export." : "");
   openProposalWriter();
 }
 
@@ -956,11 +1001,12 @@ function formatProposalJobDate(job) {
 }
 
 function formatGenerationMode(mode) {
-  if (!mode) return "AI draft";
+  if (mode?.includes("template")) return "Template draft";
+  if (!mode) return "Draft";
   if (String(mode).includes("haiku")) return "Haiku draft";
   if (String(mode).includes("sonnet")) return "Sonnet draft";
   if (String(mode).includes("nova")) return "Nova draft";
-  return "AI draft";
+  return "Draft";
 }
 
 function isQualityCheckedDraft(mode) {
@@ -974,7 +1020,7 @@ function proposalJobStatusClass(status) {
 }
 
 function buildProposalWriterPayload() {
-  const analysis = currentAnalysis || buildFallbackAnalysis(findLoadedOpportunity(currentOpportunityId));
+  const analysis = currentAnalysis;
   const opportunity = analysis.opportunity || findLoadedOpportunity(currentOpportunityId) || {};
   const team = selectedTeam();
   const targetSection = proposalSections.find((section) => section.key === selectedProposalSection) || proposalSections[0];
@@ -1256,30 +1302,29 @@ async function submitClientIntake(event) {
     consultant_notes: "Created from client intake.",
   };
   if (!payload.company_name || !payload.primary_contact_email) return;
+  const button = els.clientIntake.querySelector("button");
+  const feedback = document.querySelector("#intake-feedback");
+  feedback.textContent = "";
+  button.disabled = true;
+  const version = clientVersion;
   try {
     const result = await fetchJson(`${apiBaseUrl}/api/v1/consultant/clients/intake`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (result.client?.tenant_slug) {
-      selectedTenantSlug = result.client.tenant_slug;
-      localStorage.setItem("captureosTenantSlug", selectedTenantSlug);
-    }
-    consultantWorkspace = result.workspace || consultantWorkspace;
+    if (!result.client?.tenant_slug) throw new Error("Client not confirmed");
     await loadCustomerTeams();
-    renderConsultantWorkspace(consultantWorkspace);
-    await loadOpportunities({ append: false });
+    if (version !== clientVersion) return;
     els.clientIntake.reset();
-    setApiStatus("Live API");
+    feedback.textContent = "Client added.";
+    await selectClient(result.client.tenant_slug);
   } catch (error) {
-    const created = addFallbackClient(payload);
-    selectedTenantSlug = created.tenant_slug;
-    localStorage.setItem("captureosTenantSlug", selectedTenantSlug);
-    renderTeamSelect();
-    consultantWorkspace = buildFallbackWorkspace();
-    renderConsultantWorkspace(consultantWorkspace);
-    setApiStatus(offlineStatusLabel);
+    feedback.textContent = error.status === 409
+      ? "A client with that name already exists. Select the existing profile or choose a different name."
+      : "Client creation could not be confirmed. Check the profile list before trying again.";
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -1288,6 +1333,11 @@ async function submitReminder(event) {
   const title = els.reminderTitle.value.trim();
   const due = els.reminderDue.value;
   if (!title || !due) return;
+  const button = els.reminderForm.querySelector("button");
+  const feedback = document.querySelector("#reminder-feedback");
+  const version = clientVersion;
+  button.disabled = true;
+  feedback.textContent = "";
   try {
     await fetchJson(`${apiBaseUrl}/api/v1/consultant/reminders`, {
       method: "POST",
@@ -1299,19 +1349,14 @@ async function submitReminder(event) {
         client_visible: true,
       }),
     });
-    await loadConsultantWorkspace();
+    if (version !== clientVersion) return;
     els.reminderForm.reset();
-    setApiStatus("Live API");
-  } catch (error) {
-    const active = consultantWorkspace?.active_client;
-    if (active) {
-      active.reminders = [
-        ...(active.reminders || []),
-        { title, due_at: `${due}T17:00:00Z`, reminder_type: "client_follow_up", client_visible: true },
-      ];
-      renderConsultantWorkspace(consultantWorkspace);
-    }
-    setApiStatus(offlineStatusLabel);
+    feedback.textContent = "Reminder saved.";
+    await loadConsultantWorkspace();
+  } catch {
+    if (version === clientVersion) feedback.textContent = "Save not confirmed. Check reminders and try again.";
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -1328,6 +1373,7 @@ async function submitWhiteLabel(event) {
     support_email: els.brandEmail.value.trim() || selectedTeam().user_email,
     report_footer: "Prepared by your GovCon advisor. Decision support only; not legal or procurement advice.",
   };
+  const version = clientVersion;
   setBrandSaving(true);
   setBrandSaveStatus("Saving brand...", "");
   try {
@@ -1336,13 +1382,13 @@ async function submitWhiteLabel(event) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (version !== clientVersion) return;
     consultantWorkspace.white_label = result.settings;
     renderConsultantWorkspace(consultantWorkspace);
     setBrandSaveStatus("Brand saved for client reports.", "success");
-    setApiStatus("Live API");
   } catch (error) {
+    if (version !== clientVersion) return;
     setBrandSaveStatus("Brand could not be saved. Check the fields and try again.", "error");
-    setApiStatus(offlineStatusLabel);
   } finally {
     setBrandSaving(false);
   }
@@ -1448,13 +1494,7 @@ function renderConsultantWorkspace(workspace) {
       }).join("")
     : `<div class="empty">No client profiles available.</div>`;
   els.clientCards.querySelectorAll(".client-row").forEach((button) => {
-    button.addEventListener("click", async () => {
-      selectedTenantSlug = button.dataset.tenant;
-      localStorage.setItem("captureosTenantSlug", selectedTenantSlug);
-      els.teamSelect.value = selectedTenantSlug;
-      await loadConsultantWorkspace();
-      await loadOpportunities({ append: false });
-    });
+    button.addEventListener("click", () => selectClient(button.dataset.tenant));
   });
 
   els.readinessScore.textContent = percent(readiness.score);
@@ -1484,7 +1524,6 @@ function renderConsultantWorkspace(workspace) {
               <span>${escapeHtml(opp.funding_agency_name || "--")}</span>
               <span>${escapeHtml(opp.naics_code || "--")}/${escapeHtml(opp.psc_code || "--")}</span>
               <span>${percent(opp.dashboard_relevance_score)} fit</span>
-              <span>${escapeHtml(pwinDisplay(action))}</span>
             </div>
             <div class="row-note">${escapeHtml(action.rationale || "")}</div>
           </div>
@@ -1537,7 +1576,7 @@ function renderConsultantWorkspace(workspace) {
 
   const trust = workspace.trust_posture || {};
   const importedSourceCount = trust.import_backed_source_count ?? trust.mock_source_count ?? 0;
-  renderWorkspaceReadiness(trust, importedSourceCount);
+  renderWorkspaceReadiness(trust);
   renderAdvisorWorkflow();
   els.trustPosture.innerHTML = `
     <div class="row compact">
@@ -1556,23 +1595,11 @@ function renderConsultantWorkspace(workspace) {
   renderMonitoringAlerts(workspace.ingest_alerts || {});
 }
 
-function renderWorkspaceReadiness(trust = {}, importedSourceCount = 0) {
-  const authMode = String(trust.auth_mode || "");
-  const billingStatus = String(trust.billing_status || "");
-  const isJwt = authMode.includes("jwt");
-  const billingActive = billingStatus === "active";
-  const billingText = billingActive
-    ? "Billing active"
-    : billingStatus === "trialing"
-      ? "Trial billing state"
-      : "Billing switch not active here";
-  els.workspaceReadiness.innerHTML = `
-    <span class="badge ${isJwt ? "ready" : "info"}">${isJwt ? "Authenticated" : "Public demo"}</span>
-    <span>${numberFormat(trust.live_source_count || 0)} live sources</span>
-    <span>${numberFormat(importedSourceCount)} imported datasets</span>
-    <span>${billingText}</span>
-    <span>${isJwt ? "JWT tenant auth enforced" : "JWT tenant auth not enforced on this public workspace"}</span>
-  `;
+function renderWorkspaceReadiness(trust = {}) {
+  const authenticated = trust.auth_mode === "jwt";
+  els.workspaceReadiness.innerHTML = authenticated
+    ? '<span class="badge ready">Authenticated</span>'
+    : '<span class="badge info">Public demo</span><span>Shared workspace. Use fictional client data only.</span>';
 }
 
 function renderAdvisorWorkflow() {
@@ -1585,12 +1612,12 @@ function renderAdvisorWorkflow() {
   const steps = [
     {
       label: "Client",
-      detail: selectedTeam().company_name || selectedTeam().tenant_name || "Profile selected",
+      detail: consultantWorkspace?.active_client?.readiness ? `${percent(consultantWorkspace.active_client.readiness.score)} ready` : "Checking readiness",
       state: "done",
     },
     {
       label: "Pipeline",
-      detail: hasOpportunity ? "Pursuit selected" : `${numberFormat(totalOpportunities)} live matches`,
+      detail: loadingPipeline ? "Searching..." : hasOpportunity ? "Pursuit selected" : totalOpportunities ? "Select a pursuit" : "No results loaded",
       state: hasOpportunity ? "done" : "active",
     },
     {
@@ -1600,8 +1627,8 @@ function renderAdvisorWorkflow() {
     },
     {
       label: "Proposal",
-      detail: proposalReady ? "Draft ready" : proposalActive ? "Drafting in background" : hasDecision ? "Ready to draft" : hasOpportunity ? "Decision first" : "Ready after qualification",
-      state: proposalReady ? "done" : proposalActive || hasOpportunity ? "active" : "locked",
+      detail: proposalReady ? "Draft ready" : proposalActive ? "Drafting in background" : decision === "no_go" ? "Pursuit closed" : hasOpportunity ? "Writer available" : "Select a pursuit",
+      state: proposalReady ? "done" : proposalActive || decision === "go" ? "active" : "locked",
     },
   ];
 
@@ -1682,10 +1709,9 @@ function opportunityButton(item) {
         <span>${currencyRange(item.estimated_value_min, item.estimated_value_max)}</span>
       </span>
       <span class="opp-signal-row">
-        <span>Due ${formatDate(item.response_deadline)}</span>
+        <span>${item.response_deadline ? "Due " + formatDate(item.response_deadline) : "Deadline unlisted"}</span>
         <span>${escapeHtml(item.naics_code || "--")}/${escapeHtml(item.psc_code || "--")}</span>
         <span>${relevance} fit</span>
-        <span>${escapeHtml(pwinDisplay(action))}</span>
       </span>
     </button>
   `;
@@ -1710,6 +1736,9 @@ function renderAnalysis(data) {
   els.proposalWriterOpen.disabled = !currentOpportunityId;
   syncProposalWriterContext();
   els.pwin.textContent = pwinDisplay(baseline);
+  const fit = baseline.p_win_display_mode === "capture_fit";
+  document.querySelector(".pwin-card .help-label").textContent = fit ? "Capture fit" : "P-win range";
+  if (fit) els.pwin.textContent = els.pwin.textContent.replace(/ fit$/, "");
   els.marketPwin.textContent = pwinDisplay(market);
   els.pwinDelta.textContent = signedPercent(customerScore.delta_vs_market);
   els.profileFit.textContent = percent(customerScore.profile_fit_score);
@@ -1841,11 +1870,13 @@ function renderOpportunitySummary(data) {
   els.summaryPursue.textContent = action.rationale
     ? `${actionLabel}: ${action.rationale}`
     : topFactor?.evidence || "Pursuit rationale pending.";
+  if (!opportunity.response_deadline) risks.push("Confirm the response deadline on SAM.gov.");
+  if (value === "--") risks.push("Contract value is undisclosed. Verify the budget before committing.");
   els.summaryRisks.textContent = risks.length
     ? risks.slice(0, 2).join(" ")
     : baseline.confidence === "low"
       ? "Low-confidence estimate; validate source documents before proposal effort."
-      : "No major risk flags surfaced from available signals.";
+      : "Check eligibility, amendments and delivery capacity before committing.";
   els.summaryEvidence.textContent = [
     evidenceCoverage(evidence),
     baseline.historical_match_count ? `${numberFormat(baseline.historical_match_count)} historical matches` : "",
@@ -2155,7 +2186,7 @@ function renderEvidence(evidence) {
             <span>${escapeHtml(item.naics_code || "--")}/${escapeHtml(item.psc_code || "--")}</span>
           </div>
           <p>${escapeHtml(item.explanation || "")}</p>
-          ${item.source_url ? `<a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">Open source</a>` : ""}
+          ${/^https?:\/\//i.test(item.source_url) ? `<a href="${escapeHtml(item.source_url)}" target="_blank" rel="noreferrer">Open source</a>` : ""}
         </article>
       `).join("")
     : `<div class="empty">No source-backed evidence records available.</div>`;
@@ -2193,22 +2224,25 @@ function applyResponsiveWorkspaceDefaults() {
 }
 
 function focusAnalysisPanel() {
-  if (!mobileWorkspaceQuery.matches) return;
+  if (!window.matchMedia("(max-width: 1180px)").matches) return;
   const panel = document.querySelector("#capture-panel");
   if (!panel) return;
-  const top = Math.max(0, panel.getBoundingClientRect().top + window.scrollY - 48);
-  window.scrollTo({ top, behavior: "smooth" });
+  panel.scrollIntoView({ block: "start" });
 }
 
 function setApiStatus(text) {
   els.apiStatus.textContent = text;
-  els.apiStatus.classList.toggle("live", text === "Live API");
+  els.apiStatus.classList.toggle("live", text === "Connected");
 }
 
 async function fetchJson(url, options = {}) {
-  const response = await fetch(url, { ...options, headers: requestHeaders({ accept: "application/json", ...(options.headers || {}) }) });
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(32000),
+    ...options,
+    headers: requestHeaders({ accept: "application/json", ...(options.headers || {}) }),
+  });
   if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+    throw Object.assign(new Error(`HTTP ${response.status}`), { status: response.status });
   }
   return response.json();
 }
@@ -2238,211 +2272,6 @@ function normalizeTeam(team) {
     company_name: team.company_name || team.tenant_name || fallback.company_name,
     tenant_name: team.tenant_name || team.company_name || fallback.tenant_name,
   };
-}
-
-function buildFallbackAnalysis(opportunity = null) {
-  const team = selectedTeam();
-  const isMetalShop = team.tenant_slug === "metal-fabrication-shop";
-  const factors = isMetalShop
-    ? [
-        { label: "NAICS fit", score: 0.72, evidence: `Profile targets ${shortList(team.target_naics_codes)}` },
-        { label: "PSC fit", score: 0.68, evidence: `Profile targets ${shortList(team.target_psc_codes)}` },
-        { label: "Agency relationship", score: 0.64, evidence: "DLA, Navy, Army, and Air Force fabrication history" },
-        { label: "Deal size fit", score: 0.84, evidence: "Profile max single award $8M" },
-      ]
-    : fallbackAnalysis.customer_score.factors;
-  return {
-    ...fallbackAnalysis,
-    opportunity: opportunity || fallbackAnalysis.opportunity,
-    customer_profile: {
-      ...fallbackAnalysis.customer_profile,
-      ...team,
-    },
-    customer_score: {
-      ...fallbackAnalysis.customer_score,
-      company_adjusted_p_win: isMetalShop ? 0.22 : fallbackAnalysis.customer_score.company_adjusted_p_win,
-      delta_vs_market: isMetalShop ? 0.06 : fallbackAnalysis.customer_score.delta_vs_market,
-      profile_fit_score: isMetalShop ? 0.72 : fallbackAnalysis.customer_score.profile_fit_score,
-      factors,
-    },
-    competitive_baseline: {
-      ...fallbackAnalysis.competitive_baseline,
-      estimated_p_win: isMetalShop ? 0.22 : fallbackAnalysis.competitive_baseline.estimated_p_win,
-      p_win_range: isMetalShop ? { low: 0.17, high: 0.24, label: "17-24%" } : fallbackAnalysis.competitive_baseline.p_win_range,
-    },
-    recommended_action: {
-      action: isMetalShop ? "team" : "watch",
-      priority: "medium",
-      rationale: isMetalShop ? "Manufacturing fit is credible; validate drawings, quantities, and prime/sub path." : "Some fit exists; monitor source details and client capacity before proposal effort.",
-      p_win: isMetalShop ? 0.22 : 0.18,
-      p_win_range: isMetalShop ? { low: 0.17, high: 0.24, label: "17-24%" } : fallbackAnalysis.competitive_baseline.p_win_range,
-      p_win_display_mode: "p_win_range",
-      profile_fit: isMetalShop ? 0.72 : 0.45,
-      risks: [],
-    },
-    capture_tasks: [
-      { task: "Confirm solicitation requirements and amendments", owner: "Consultant", status: "open" },
-      { task: "Validate client eligibility, capacity, and past performance fit", owner: "Consultant", status: "open" },
-      { task: isMetalShop ? "Identify likely prime or direct award path" : "Monitor source updates and deadline movement", owner: "Capture lead", status: "open" },
-    ],
-    deliverables: [
-      { name: "Capture brief", status: "available" },
-      { name: "Bid/no-bid memo", status: "ready_to_generate" },
-      { name: "Compliance checklist", status: "draft" },
-    ],
-    past_performance: isMetalShop
-      ? [
-          { contract_number: "KEY-NAVSEA-23-014", title: "Shipboard Stainless Guard Assemblies", role: "prime", agency_name: "Department of the Navy", obligated_amount: 1260000 },
-          { contract_number: "KEY-DLA-24-001", title: "CNC Machined Aluminum Bracket Kits", role: "prime", agency_name: "Defense Logistics Agency", obligated_amount: 740000 },
-        ]
-      : fallbackAnalysis.past_performance,
-    security_context: {
-      tenant_name: team.tenant_name || team.company_name,
-      role: "capture_manager",
-      auth_mode: "workspace_session",
-    },
-  };
-}
-
-function buildFallbackWorkspace() {
-  const metalPastPerformance = [
-    { contract_number: "KEY-NAVSEA-23-014", title: "Shipboard Stainless Guard Assemblies", role: "prime", agency_name: "Department of the Navy", obligated_amount: 1260000 },
-    { contract_number: "KEY-DLA-24-001", title: "CNC Machined Aluminum Bracket Kits", role: "prime", agency_name: "Defense Logistics Agency", obligated_amount: 740000 },
-  ];
-  const clients = customerTeams.map((team) => {
-    const isMetalShop = team.tenant_slug === "metal-fabrication-shop";
-    const readiness = {
-      score: isMetalShop ? 0.66 : 0.74,
-      label: isMetalShop ? "Subcontracting first" : "Prime-ready",
-      stage: isMetalShop ? "subcontracting_first" : "prime_ready",
-      gaps: isMetalShop
-        ? [
-            { label: "SAM identity", evidence: "UEI/CAGE is not linked in local fallback mode." },
-            { label: "Pricing posture", evidence: "Fabrication rate cards need import." },
-          ]
-        : [{ label: "Risk rules", evidence: "Bid/no-bid preferences should be tightened." }],
-      next_steps: isMetalShop
-        ? ["Close readiness gap: SAM identity", "Package fabrication past performance", "Build teaming target list"]
-        : ["Shortlist high-fit opportunities weekly", "Prepare bid/no-bid memos for top pursuits"],
-    };
-    return {
-      tenant_slug: team.tenant_slug,
-      tenant_name: team.tenant_name,
-      company_name: team.company_name,
-      profile: team,
-      readiness,
-      pipeline: { by_status: [{ status: "tracking", count: isMetalShop ? 2 : 4 }], high_priority: isMetalShop ? 1 : 2 },
-      billing: { subscription_status: "trialing" },
-      past_performance: isMetalShop ? metalPastPerformance : fallbackAnalysis.past_performance,
-      recommended_opportunities: fallbackOpportunities.map((opp) => ({
-        ...opp,
-        dashboard_relevance_score: isMetalShop ? 0.68 : opp.dashboard_relevance_score,
-        recommended_action: {
-          action: isMetalShop ? "team" : "watch",
-          p_win: isMetalShop ? 0.22 : 0.18,
-          p_win_range: isMetalShop ? { low: 0.17, high: 0.24, label: "17-24%" } : fallbackAnalysis.competitive_baseline.p_win_range,
-          p_win_display_mode: "p_win_range",
-          rationale: isMetalShop ? "Fabrication codes and PSCs indicate a possible subcontracting path." : "Monitor until enriched source details improve fit confidence.",
-        },
-      })),
-      recompete_signals: [
-        {
-          title: isMetalShop ? "Aircraft Fairing Fabrication Support" : "Zero Trust Platform Engineering",
-          incumbent_name: isMetalShop ? "Regional Aerospace Prime" : "General Dynamics Information Technology, Inc.",
-          funding_agency_name: isMetalShop ? "Department of the Navy" : "Department of the Air Force",
-          period_of_performance_end: "2026-11-30",
-          award_value: isMetalShop ? 2400000 : 118000000,
-          signal_type: "watch_recompete",
-        },
-      ],
-      reminders: [
-        { title: "Send monthly pursuit report", due_at: "2026-06-01T17:00:00Z", reminder_type: "client_follow_up" },
-      ],
-      client_portal: {
-        client_name: team.company_name,
-        status: readiness.label,
-        visible_widgets: ["readiness", "recommended_opportunities", "document_requests", "weekly_pipeline"],
-        open_requests: readiness.next_steps,
-      },
-    };
-  });
-  const active = clients.find((client) => client.tenant_slug === selectedTenantSlug) || clients[0];
-  return {
-    positioning: {
-      headline: "GovCon consulting delivery platform for small-business advisors",
-      promise: "Add a client, get readiness, get top pursuits, export a client report.",
-    },
-    portfolio: {
-      client_count: clients.length,
-      prime_ready_clients: clients.filter((client) => client.readiness.stage === "prime_ready").length,
-      tracked_pipeline_items: clients.reduce((sum, client) => sum + client.pipeline.by_status.reduce((count, item) => count + item.count, 0), 0),
-      average_readiness_score: clients.reduce((sum, client) => sum + client.readiness.score, 0) / Math.max(1, clients.length),
-    },
-    active_client: active,
-    clients,
-    delivery_flow: [
-      { step: "Add client", status: "complete", description: "Run the intake wizard for a small business." },
-      { step: "Get readiness", status: "complete", description: "Show readiness score, evidence, and gaps." },
-      { step: "Get top pursuits", status: "complete", description: "Prioritize pursue/team/watch/skip opportunities." },
-      { step: "Export client report", status: "available", description: "Create a branded report for the client." },
-    ],
-    white_label: {
-      organization_name: "GovCon Advisory Practice",
-      primary_color: "#0f766e",
-      support_email: selectedTeam().user_email,
-    },
-    deliverables: [
-      { name: "Client readiness report", status: "available", description: "Readiness score, gaps, and next actions." },
-      { name: "Weekly pursuit shortlist", status: "available", description: "Top recommended opportunities with action guidance." },
-      { name: "Bid/no-bid memo", status: "available per opportunity", description: "Opportunity fit, risks, and source-backed decision." },
-      { name: "Client portal view", status: "available", description: "Client-facing requests, pipeline, and readiness status." },
-    ],
-    trust_posture: {
-      auth_mode: "workspace_session",
-      billing_status: "implementation_ready",
-      live_source_count: 4,
-      import_backed_source_count: 0,
-      mock_source_count: 0,
-      disclaimer: "Decision support only. PursuitDesk does not provide legal advice, procurement advice, bid/no-bid directives, or a guarantee of award.",
-    },
-    legal_disclaimer: {
-      title: "Procurement Decision Support Notice",
-      summary: "Decision support only. Consultants remain responsible for validating source records, client eligibility, pricing assumptions, conflicts, and proposal compliance.",
-      limits: [
-        "Validate every source link and solicitation requirement before advising a client.",
-        "Treat P-win, readiness, pricing, incumbent, and teaming signals as advisory analysis.",
-      ],
-    },
-    ingest_alerts: {
-      status: "ok",
-      summary: "All live ingests are fresh and within SLA.",
-      live_alert_count: 0,
-      import_backed_source_count: 0,
-      items: [],
-    },
-  };
-}
-
-function addFallbackClient(payload) {
-  const tenantSlug = slugify(payload.company_name);
-  const client = {
-    tenant_slug: tenantSlug,
-    tenant_name: payload.company_name,
-    company_name: payload.company_name,
-    user_email: payload.primary_contact_email,
-    target_naics_codes: payload.target_naics_codes,
-    target_psc_codes: payload.target_psc_codes,
-    contract_vehicles: payload.contract_vehicles,
-    set_aside_eligibilities: payload.set_aside_eligibilities,
-    clearance_levels: [],
-  };
-  customerTeams = [client, ...customerTeams.filter((team) => team.tenant_slug !== tenantSlug)];
-  return client;
-}
-
-function slugify(value) {
-  const slug = String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 58);
-  return slug.length >= 3 ? slug : `${slug || "client"}-client`;
 }
 
 function splitCodes(value) {
@@ -2500,7 +2329,7 @@ function clampPercent(value) {
 
 function formatDate(value) {
   if (!value) return "--";
-  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
+  return new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(value));
 }
 
 function shortList(values) {
@@ -2561,7 +2390,7 @@ function renderLocalBrief(data) {
   const opportunity = data.opportunity || {};
   const baseline = data.competitive_baseline || {};
   return [
-    `# Capture Brief: ${opportunity.title || "Opportunity"}`,
+    `# Capture Brief (local summary): ${opportunity.title || "Opportunity"}`,
     "",
     `- Notice: ${opportunity.notice_id || "--"}`,
     `- Agency: ${opportunity.funding_agency_name || "--"}`,
@@ -2580,7 +2409,7 @@ function renderLocalClientReport(workspace) {
   const disclaimer = workspace.legal_disclaimer || {};
   const brand = workspace.white_label || {};
   const lines = [
-    `# PursuitDesk Client Report: ${client.company_name || client.tenant_name || "Client"}`,
+    `# PursuitDesk Client Report (local summary): ${client.company_name || client.tenant_name || "Client"}`,
     "",
     `Prepared by: ${brand.organization_name || "GovCon Advisory Practice"}`,
     brand.support_email ? `Contact: ${brand.support_email}` : "",
@@ -2601,7 +2430,7 @@ function renderLocalClientReport(workspace) {
     ...(client.recommended_opportunities || []).slice(0, 5).map(reportOpportunityLine),
     "",
     "## Source Drilldowns",
-    ...(workspace.data_freshness || fallbackAnalysis.data_freshness || []).map((row) => `- ${row.source_system} / ${row.dataset_name}: ${formatSourceMode(row.source_mode)} / ${row.freshness_state || row.sync_status} / ${row.record_count || 0} rows${row.source_url ? ` - ${row.source_url}` : ""}`),
+    ...(workspace.data_freshness || []).map((row) => `- ${row.source_system} / ${row.dataset_name}: ${formatSourceMode(row.source_mode)} / ${row.freshness_state || row.sync_status} / ${row.record_count || 0} rows${row.source_url ? ` - ${row.source_url}` : ""}`),
     "",
   ];
   return lines.join("\n");

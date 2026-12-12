@@ -20,7 +20,9 @@ The API supports JWT/JWKS validation through `src/auth.py` and Terraform variabl
 - `enable_api_gateway_jwt_authorizer`
 - tenant and role claim names
 
-Before paid use, enable JWT enforcement and remove reliance on public demo headers for tenant selection.
+Both HTTP handlers accept API Gateway JWT authorizer claims or verify a bearer token against JWKS. Tenant and email are required for JWT identity. The private API Lambda has no general internet egress, so use the gateway authorizer for an external issuer. FastAPI checks active membership in PostgreSQL and scopes the directory to the authenticated tenant. The proposal worker checks tenant claims against DynamoDB jobs but does not query current database membership.
+
+Keep public demo storage separate from private accounts. Before paid use, integrate sign-in, enable enforcement on both handlers, test revocation and role checks, and provision clients separately. The shared demo intake route cannot provision additional tenants in JWT mode.
 
 ## Network Boundaries
 

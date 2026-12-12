@@ -5,6 +5,23 @@ from src import api_v1_endpoints as api
 
 
 class ProposalContextTests(unittest.TestCase):
+    def test_gate_requires_matching_notice_and_separate_checklist_items(self):
+        payload = api.ProposalWriterRequest(
+            opportunity_id="1", opportunity_title="Test support", target_section="Technical Approach",
+            rfp_requirements={"opportunity": {"notice_id": "ABC-42"}},
+        )
+        draft = (
+            "Decision support notice\nSource context\nDraft Technical Approach\n"
+            "Evidence\nPast performance\nAssumptions\n" + "detail " * 450 +
+            "\n[Source: SAM.gov ABC-421]\nCompliance checklist\n- Check A-B-C"
+        )
+        report = api._proposal_quality_report(draft, payload)
+        self.assertFalse(report["source_grounded"])
+        self.assertEqual(report["compliance_checklist_bullets"], 1)
+        self.assertFalse(report["passed"])
+        revised = draft.replace("ABC-421", "ABC-42") + "\n- Verify dates\n- Verify staffing"
+        self.assertTrue(api._proposal_quality_report(revised, payload)["passed"])
+
     def test_context_includes_sow_attachment_and_citation_map(self):
         requirements = {
             "opportunity": {

@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import logging
 import os
+import re
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -43,7 +44,7 @@ STRIPE_API_KEY_SECRET_ARN = os.getenv("STRIPE_API_KEY_SECRET_ARN", "")
 STRIPE_WEBHOOK_SECRET = os.getenv("STRIPE_WEBHOOK_SECRET", "")
 STRIPE_WEBHOOK_SECRET_ARN = os.getenv("STRIPE_WEBHOOK_SECRET_ARN", "")
 STRIPE_PRICE_ID = os.getenv("STRIPE_PRICE_ID", "")
-APP_PUBLIC_URL = os.getenv("APP_PUBLIC_URL", "https://govcon-captureos.pages.dev")
+APP_PUBLIC_URL = os.getenv("APP_PUBLIC_URL", "https://pursuitdesk.pages.dev")
 PROPOSAL_WRITER_PROVIDER = os.getenv("PROPOSAL_WRITER_PROVIDER", "template").strip().lower()
 PROPOSAL_WRITER_MODEL_ID = os.getenv("PROPOSAL_WRITER_MODEL_ID", os.getenv("BEDROCK_MODEL_ID", ""))
 PROPOSAL_HELPER_MODEL_ID = os.getenv("PROPOSAL_HELPER_MODEL_ID", "amazon.nova-lite-v1:0")
@@ -87,6 +88,7 @@ async def security_headers_middleware(request: Request, call_next):
         "default-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
     )
     response.headers.setdefault("x-captureos-auth-required", "true" if AUTH_REQUIRED else "false")
+    response.headers.setdefault("cache-control", "private, no-store")
     return response
 
 
@@ -217,7 +219,7 @@ def list_active_opportunities(
     conn=Depends(get_db_connection),
 ) -> Dict[str, Any]:
     if min_value is not None and max_value is not None and min_value > max_value:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="min_value cannot exceed max_value.")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="min_value cannot exceed max_value.")
 
     naics = _clean_code_list(naics_codes, allowed_lengths={2, 3, 4, 5, 6}, digits_only=True)
     psc = _clean_code_list(psc_codes, allowed_lengths={1, 2, 3, 4}, digits_only=False)
@@ -337,8 +339,9 @@ def list_active_opportunities(
 
 
 @router.get("/customer-teams")
-def list_customer_teams(conn=Depends(get_db_connection)) -> Dict[str, Any]:
-    return {"items": _fetch_customer_teams(conn)}
+def list_customer_teams(request: Request, conn=Depends(get_db_connection)) -> Dict[str, Any]:
+    context = _load_request_context(conn, request)
+    return {"items": _fetch_customer_teams(conn, context)}
 
 
 @router.get("/capture-analysis/{opportunity_id}")
@@ -392,11 +395,11 @@ def get_workspace_summary(request: Request, conn=Depends(get_db_connection)) -> 
     data_freshness = _fetch_data_freshness(conn)
     return {
         "security_context": context,
-        "customer_teams": _fetch_customer_teams(conn),
+        "customer_teams": _fetch_customer_teams(conn, context),
         "customer_profile": profile,
         "data_freshness": data_freshness,
         "ingest_alerts": _ingest_alerts(data_freshness),
-        "business_data_audit": _business_data_audit(conn),
+        "business_data_audit": {} if context.get("auth_mode") == "jwt" else _business_data_audit(conn),
         "legal_disclaimer": _procurement_decision_disclaimer(),
         "competitor_watchlist": _fetch_competitor_watchlist(conn, tenant_id),
         "pipeline": _fetch_pipeline_summary(conn, tenant_id),
@@ -423,7 +426,7 @@ def _consultant_workspace_payload(
     context: Mapping[str, Any],
     active_tenant_id: Optional[str] = None,
 ) -> Dict[str, Any]:
-    teams = _fetch_customer_teams(conn)
+    teams = _fetch_customer_teams(conn, context)
     data_freshness = _fetch_data_freshness(conn)
     compliance = _fetch_compliance_controls(conn)
     white_label = _fetch_white_label_settings(conn, context)
@@ -475,7 +478,7 @@ def _consultant_workspace_payload(
         "white_label": white_label,
         "trust_posture": _trust_posture(context, data_freshness, compliance),
         "legal_disclaimer": _procurement_decision_disclaimer(),
-        "business_data_audit": _business_data_audit(conn),
+        "business_data_audit": {} if context.get("auth_mode") == "jwt" else _business_data_audit(conn),
         "ingest_alerts": _ingest_alerts(data_freshness),
         "data_freshness": data_freshness,
         "compliance_controls": compliance,
@@ -874,6 +877,8 @@ def create_client_from_intake(
     context = _load_request_context(conn, request)
     if context.get("role") not in {"admin", "capture_manager", "analyst"}:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient role for client intake.")
+    if context.get("auth_mode") == "jwt":
+        raise HTTPException(status_code=403, detail="New workspaces require separate provisioning.")
     client = _upsert_client_from_intake(conn, context, payload)
     _record_audit_event(
         conn,
@@ -1147,8 +1152,14 @@ def _build_capture_analysis_response(
                 customer_profile=customer_profile,
             )
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except psycopg2.errors.QueryCanceled as exc:
-        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail="Capture analysis query timed out.") from exc
+    except psycopg2.errors.QueryCanceled:
+        # A cancelled statement leaves the read transaction unusable until rollback.
+        conn.rollback()
+        LOGGER.warning("Capture query timed out for %s, using structural analysis", opportunity_id)
+        with _query_timeout(conn, ANALYSIS_QUERY_TIMEOUT_MS):
+            return _build_structural_capture_response(
+                request, conn, opportunity_id, context, customer_profile, timed_out=True
+            )
 
     response = _json_safe(analysis)
     response["market_baseline"] = _normalize_pwin_baseline(
@@ -1204,13 +1215,17 @@ def _build_structural_capture_response(
     opportunity_id: str,
     context: Mapping[str, Any],
     customer_profile: Mapping[str, Any],
+    timed_out: bool = False,
 ) -> Dict[str, Any]:
     opportunity = _fetch_opportunity_detail(conn, opportunity_id)
     if opportunity is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Opportunity was not found: {opportunity_id}")
 
-    benchmarks = _fetch_calc_benchmarks(conn, opportunity_id=opportunity_id, max_rows=12)
+    benchmarks = [] if timed_out else _fetch_calc_benchmarks(conn, opportunity_id=opportunity_id, max_rows=12)
     baseline = _structural_opportunity_baseline(customer_profile, opportunity)
+    if timed_out:
+        baseline["model_scope"] = "live_sam_structural_only_timeout"
+        baseline["notes"] = ["Historical search timed out. Estimate uses notice and client profile only."]
     market_baseline = _normalize_pwin_baseline({
         "estimated_p_win": 0.18,
         "confidence": "low",
@@ -1233,7 +1248,7 @@ def _build_structural_capture_response(
         "recommended_action": recommended_action,
         "capture_tasks": _capture_task_plan(recommended_action, opportunity),
         "deliverables": _opportunity_deliverables(recommended_action, opportunity),
-        "incumbent_recompete_signals": _fetch_recompete_signals(conn, customer_profile, limit=5),
+        "incumbent_recompete_signals": [] if timed_out else _fetch_recompete_signals(conn, customer_profile, limit=5),
         "workflow": _fetch_workflow(conn, context.get("tenant_id"), opportunity["opportunity_id"]),
         "notes": _fetch_notes(conn, context.get("tenant_id"), opportunity["opportunity_id"], limit=5),
         "past_performance": _fetch_past_performance(conn, context.get("tenant_id"), limit=8),
@@ -1246,7 +1261,7 @@ def _build_structural_capture_response(
             "api_version": "v1",
             "request_id": request.headers.get("x-request-id"),
             "limits": {"top_primes": 3, "top_subcontractors": 5, "calc_benchmarks": 12},
-            "analysis_mode": "structural_only_pending_embedding",
+            "analysis_mode": "structural_only_timeout" if timed_out else "structural_only_pending_embedding",
         },
     }
     return _json_safe(response)
@@ -1254,8 +1269,6 @@ def _build_structural_capture_response(
 
 def _load_request_context(conn, request: Request) -> Dict[str, Any]:
     auth_context = authenticate_request(request)
-    if AUTH_REQUIRED and auth_context.get("auth_mode") == "jwt" and not auth_context.get("tenant_slug"):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="JWT tenant claim is required.")
     tenant_slug = (
         auth_context.get("tenant_slug")
         or request.headers.get("x-captureos-tenant")
@@ -1320,6 +1333,8 @@ def _load_request_context(conn, request: Request) -> Dict[str, Any]:
     except psycopg2.Error as exc:
         if exc.pgcode == "42P01":
             conn.rollback()
+            if auth_context.get("auth_mode") == "jwt":
+                raise HTTPException(status_code=503, detail="Workspace unavailable.") from exc
             return {
                 "tenant_id": None,
                 "tenant_slug": tenant_slug,
@@ -1400,7 +1415,8 @@ def _fetch_customer_profile(conn, tenant_id: Optional[str]) -> Dict[str, Any]:
     return _json_safe(dict(row)) if row else {}
 
 
-def _fetch_customer_teams(conn) -> List[Dict[str, Any]]:
+def _fetch_customer_teams(conn, context: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    tenant_id = context["tenant_id"] if context.get("auth_mode") == "jwt" else None
     try:
         with conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
@@ -1429,8 +1445,10 @@ def _fetch_customer_teams(conn) -> List[Dict[str, Any]]:
                 JOIN capture.customer_profiles cp ON cp.tenant_id = t.tenant_id
                 LEFT JOIN capture.entities e ON e.entity_id = cp.entity_id
                 WHERE t.plan_tier IN ('demo', 'team', 'enterprise')
+                  AND (%(tenant_id)s::uuid IS NULL OR t.tenant_id = %(tenant_id)s::uuid)
                 ORDER BY t.tenant_id, cp.updated_at DESC;
-                """
+                """,
+                {"tenant_id": tenant_id},
             )
             rows = cur.fetchall()
     except psycopg2.Error as exc:
@@ -1741,7 +1759,7 @@ def _polished_demo_flow(active_client: Mapping[str, Any]) -> List[Dict[str, Any]
         {"step": "Add client", "status": "complete" if has_client else "open", "description": "Run the intake wizard for a small business."},
         {"step": "Get readiness", "status": "complete" if has_readiness else "open", "description": "Show readiness score, evidence, and gaps."},
         {"step": "Get top pursuits", "status": "complete" if has_pursuits else "open", "description": "Prioritize pursue/team/watch/skip opportunities."},
-        {"step": "Export client report", "status": "available" if has_client else "locked", "description": "Create a branded Markdown report for the client."},
+        {"step": "Export client report", "status": "available" if has_client else "locked", "description": "Create a branded PDF report for the client."},
     ]
 
 
@@ -1771,10 +1789,7 @@ def _upsert_client_from_intake(
               )
               VALUES (%(tenant_slug)s, %(company_name)s, 'demo', 'us-east-1', 'demo', false, 365, %(email)s)
               ON CONFLICT (tenant_slug)
-              DO UPDATE SET
-                tenant_name = EXCLUDED.tenant_name,
-                privacy_contact_email = EXCLUDED.privacy_contact_email,
-                updated_at = now()
+              DO NOTHING
               RETURNING tenant_id, tenant_slug, tenant_name
             ),
             entity AS (
@@ -1886,6 +1901,9 @@ def _upsert_client_from_intake(
         )
         tenant_row = cur.fetchone()
 
+    if not tenant_row:
+        conn.rollback()
+        raise HTTPException(status_code=409, detail="A client with this name already exists.")
     tenant_id = str(tenant_row["tenant_id"])
     if payload.past_performance:
         import_payload = PastPerformanceImport(source="consultant_intake", rows=payload.past_performance)
@@ -2774,7 +2792,7 @@ def _default_customer_profile_id(conn, tenant_id: str) -> str:
         )
         row = cur.fetchone()
     if row is None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Create a customer profile before importing past performance.")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Create a customer profile before importing past performance.")
     return str(row["customer_profile_id"])
 
 
@@ -3288,7 +3306,9 @@ def _live_opportunity_evidence(
         enrichment = source_payload["sam_enrichment"]
     explanation = "Live SAM.gov source record for the selected opportunity."
     confidence = 0.72
-    if enrichment.get("status") == "enriched":
+    if baseline.get("model_scope") == "live_sam_structural_only_timeout":
+        explanation = "Historical search timed out. Only the SAM.gov notice and client profile inform this estimate."
+    elif enrichment.get("status") == "enriched":
         explanation = "Live SAM.gov source record enriched with extracted source text and a pgvector SOW embedding."
         confidence = 0.86
     elif baseline.get("model_scope") == "live_sam_structural_only_pending_embedding":
@@ -3595,10 +3615,16 @@ def _proposal_quality_report(draft: str, payload: ProposalWriterRequest) -> Dict
     ]
     missing = [marker for marker in required_markers if marker not in lowered]
     word_count = len(text.split())
-    source_grounded = "[source:" in lowered or "source:" in lowered or "sam.gov" in lowered
+    notice = str(opportunity.get("notice_id") or opportunity.get("solicitation_number") or "").strip()
+    citations = re.findall(r"\[source:\s*([^\]\n]+)\]", lowered)
+    source_grounded = any(
+        "sam.gov" in citation and (not notice or re.search(r"(?<![\w-])" + re.escape(notice.lower()) + r"(?![\w-])", citation))
+        for citation in citations
+    )
     has_document_context = any(marker in lowered for marker in ("section l", "section m", "sow", "pws", "source document"))
     enough_substance = word_count >= 450
-    checklist_bullets = lowered.split("compliance checklist", 1)[-1].count("-") if "compliance checklist" in lowered else 0
+    checklist = lowered.partition("compliance checklist")[2].split("\n#", 1)[0]
+    checklist_bullets = len(re.findall(r"^[ \t]*[-*+]\s+\S", checklist, flags=re.MULTILINE))
     if not source_grounded:
         missing.append("source citation notes")
     if _proposal_sow_excerpt(requirements, opportunity, max_chars=200) and not has_document_context:
@@ -3776,7 +3802,8 @@ def _proposal_writer_prompt(
         "## Assumptions To Validate\n"
         "## Compliance Checklist\n\n"
         "Drafting rules:\n"
-        "- Use citation notes such as [Source: SAM.gov NOTICE_ID] or [Source: client past performance CONTRACT_NUMBER] for material facts.\n"
+        "- Cite the notice as [Source: SAM.gov NOTICE_ID] with the exact notice ID, or solicitation number if no notice ID is given. Never invent an ID.\n"
+        "- Cite client facts as [Source: client past performance CONTRACT_NUMBER]. Include at least three separate compliance checklist bullets.\n"
         "- Include SOW/PWS or attachment citation notes whenever the provided context includes source-document text or URLs.\n"
         "- Separate confirmed Section L instructions from inferred response strategy.\n"
         "- Separate confirmed Section M evaluation criteria from advisory win themes.\n"
@@ -4550,9 +4577,9 @@ def _clean_code_list(
             if not code:
                 continue
             if len(code) not in allowed_lengths:
-                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Invalid code length: {code}")
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Invalid code length: {code}")
             if digits_only and not code.isdigit():
-                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Invalid numeric code: {code}")
+                raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=f"Invalid numeric code: {code}")
             if code not in cleaned:
                 cleaned.append(code)
     return cleaned

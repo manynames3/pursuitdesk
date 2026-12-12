@@ -14,7 +14,7 @@ npx wrangler@4 pages deploy frontend \
   --commit-dirty=true
 ```
 
-GitHub Actions can deploy the frontend when these are configured:
+Pushes to `main` that change the frontend or Pages workflow deploy after Validate succeeds. The reusable Pages job checks the current branch tip and fails on missing credentials. To redeploy, run Validate on `main` with `deploy_pages` selected. Configure both of the following in GitHub.
 
 - Repository secret: `CLOUDFLARE_API_TOKEN`
 - Repository variable: `CLOUDFLARE_ACCOUNT_ID`

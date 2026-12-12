@@ -1,13 +1,10 @@
 name: Deploy frontend to Cloudflare Pages
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "frontend/**"
-      - ".github/workflows/cloudflare-pages.yml"
-  workflow_dispatch:
+  workflow_call:
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
 
 permissions:
   contents: read
@@ -15,6 +12,7 @@ permissions:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    concurrency: pursuitdesk-production
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -24,14 +22,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Skip when Cloudflare credentials are not configured
+      - name: Check deployment credentials
         if: ${{ env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == '' }}
         run: |
-          echo "::notice title=Cloudflare deploy skipped::Set repository variable CLOUDFLARE_ACCOUNT_ID and secret CLOUDFLARE_API_TOKEN to enable automatic Pages deploys."
+          echo "::error::Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN before deploying Pages."
+          exit 1
 
       - name: Deploy static frontend
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         run: |
+          if [ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+            echo "::error::A newer commit is on main. Run Validate on the latest main to deploy."
+            exit 1
+          fi
           npx wrangler@4 pages deploy frontend \
             --project-name "$CLOUDFLARE_PAGES_PROJECT" \
             --branch "$GITHUB_REF_NAME" \

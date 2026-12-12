@@ -103,12 +103,12 @@ variable "lambda_functions" {
         AWS_USE_DUALSTACK_ENDPOINT               = "false"
         LOG_LEVEL                                = "INFO"
         PROPOSAL_ESCALATION_MAX_TOKENS           = "2800"
-        PROPOSAL_ESCALATION_READ_TIMEOUT_SECONDS = "240"
+        PROPOSAL_ESCALATION_READ_TIMEOUT_SECONDS = "130"
         PROPOSAL_FALLBACK_MAX_TOKENS             = "2200"
         PROPOSAL_FALLBACK_READ_TIMEOUT_SECONDS   = "30"
         PROPOSAL_HELPER_TIMEOUT_SECONDS          = "8"
         PROPOSAL_WRITER_MAX_TOKENS               = "2000"
-        PROPOSAL_WRITER_READ_TIMEOUT_SECONDS     = "240"
+        PROPOSAL_WRITER_READ_TIMEOUT_SECONDS     = "90"
       }
     }
 
@@ -268,7 +268,7 @@ variable "bedrock_embedding_model_id" {
 }
 
 variable "proposal_writer_provider" {
-  description = "Proposal Writer generation backend. bedrock uses Nova Lite preprocessing plus Sonnet drafting; template keeps deterministic fallback only."
+  description = "Bedrock uses Nova Lite preprocessing, Haiku drafting and Sonnet escalation. Template uses deterministic output only."
   type        = string
   default     = "bedrock"
 

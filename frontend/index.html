@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>PursuitDesk</title>
-    <link rel="stylesheet" href="./styles.css?v=20260704-selfserve" />
+    <link rel="stylesheet" href="./styles.css?v=20261212" />
   </head>
   <body>
     <header class="topbar">
@@ -17,9 +17,9 @@
       <nav class="topbar-nav" aria-label="Workspace navigation">
         <a href="#workspace-start">Client</a>
         <a href="#opportunity-panel">Pipeline</a>
-        <a href="#capture-panel">Decision room</a>
-        <a href="#proposal-history">Proposals</a>
-        <a href="#operations-drawer">Operations</a>
+        <a href="#capture-panel">Decision<span class="nav-extra"> room</span></a>
+        <a href="#proposal-library">Proposals</a>
+        <a href="#operations-drawer" aria-label="Operations">Op<span class="nav-extra">eration</span>s</a>
       </nav>
       <div class="status-group">
         <div class="status-pill" id="api-status">Connecting</div>
@@ -63,8 +63,7 @@
           </div>
           <div id="workspace-readiness" class="workspace-readiness" aria-live="polite">
             <span class="badge info">Demo mode</span>
-            <span>Live source checks pending</span>
-            <span>Production auth and billing not active on this public workspace</span>
+            <span>Shared workspace. Use fictional client data only.</span>
           </div>
           <div id="advisor-workflow" class="advisor-workflow" aria-label="Advisor workflow checklist"></div>
         </section>
@@ -109,12 +108,13 @@
           </div>
         </aside>
 
-          <section id="capture-panel" class="analysis" aria-label="Capture analysis">
+          <section id="capture-panel" class="analysis is-empty" aria-label="Capture analysis">
           <div class="analysis-header">
             <div>
               <p class="eyebrow">Decision room</p>
               <h2 id="analysis-title">Select an opportunity</h2>
-              <div class="subhead" id="analysis-subhead">Agency, NAICS, and source status pending</div>
+              <div class="subhead" id="analysis-subhead" role="status"></div>
+              <button id="retry-analysis" class="secondary compact-button" type="button" hidden>Retry analysis</button>
               <div id="decision-status" class="decision-status is-undecided">Advisor decision pending</div>
             </div>
             <div class="pwin-card">
@@ -157,7 +157,7 @@
               <strong id="recommended-action">--</strong>
               <p id="recommended-rationale">Select an opportunity to generate bid/no-bid guidance.</p>
               <div id="decision-drivers" class="decision-drivers"></div>
-              <div id="decision-summary" class="decision-summary">Advisor decision pending.</div>
+              <div id="decision-summary" class="decision-summary" role="status">Advisor decision pending.</div>
             </div>
             <div class="decision-controls">
               <span>Record advisor decision</span>
@@ -169,7 +169,7 @@
             </div>
             <div class="proposal-workflow-card">
               <span>Proposal workspace</span>
-              <strong>Generate client-ready draft content</strong>
+              <strong>Draft a proposal section</strong>
               <p>Use the active opportunity, source evidence, Section L/M signals, and client past performance.</p>
               <button
                 id="proposal-writer-open"
@@ -317,6 +317,7 @@
           <span id="positioning-promise">Add a client, get readiness, get top pursuits, export a client report.</span>
         </div>
         <div id="demo-flow" class="demo-flow" aria-label="Client delivery workflow"></div>
+        <p id="intake-feedback" role="status"></p>
         <form id="client-intake" class="intake-form" aria-label="Client intake wizard">
           <label>
             Company
@@ -375,10 +376,11 @@
             <h3>Client portal and reminders</h3>
             <div id="client-portal" class="stack"></div>
             <form id="reminder-form" class="inline-form">
-              <input id="reminder-title" placeholder="Follow up on capability statement" />
-              <input id="reminder-due" type="date" />
+              <input id="reminder-title" aria-label="Reminder" required placeholder="Follow up on capability statement" />
+              <input id="reminder-due" aria-label="Due date" required type="date" />
               <button class="secondary compact-button" type="submit">Add reminder</button>
             </form>
+            <div id="reminder-feedback" role="status"></div>
           </section>
           <section>
             <h3>Trust posture</h3>
@@ -474,8 +476,8 @@
           <section class="proposal-output-panel">
             <div class="proposal-output-header">
               <div>
-                <h3>Output workspace</h3>
-                <p>Reviewed preview with editable source for copy or export.</p>
+                <h3>Draft review</h3>
+                <p>Edits apply to this export only. History keeps the original draft.</p>
               </div>
               <div class="proposal-output-actions">
                 <div class="proposal-view-toggle" aria-label="Proposal output view">
@@ -522,6 +524,6 @@
     </div>
 
     <script src="./config.js?v=20260704-selfserve"></script>
-    <script src="./app.js?v=20260704-selfserve" type="module"></script>
+    <script src="./app.js?v=20261212" type="module"></script>
   </body>
 </html>

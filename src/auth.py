@@ -7,7 +7,7 @@ from typing import Any, Dict, Mapping, Optional
 
 import jwt
 from fastapi import HTTPException, Request, status
-from jwt import InvalidTokenError, PyJWKClient
+from jwt import InvalidTokenError, PyJWKClient, PyJWKClientError
 
 
 AUTH_REQUIRED = os.getenv("AUTH_REQUIRED", "false").strip().lower() == "true"
@@ -22,18 +22,35 @@ JWT_CLOCK_SKEW_SECONDS = int(os.getenv("JWT_CLOCK_SKEW_SECONDS", "60"))
 
 
 def authenticate_request(request: Request) -> Dict[str, Any]:
-    token = _bearer_token(request)
+    return authenticate_headers(request.headers, request.scope.get("aws.event"))
+
+
+def authenticate_headers(headers: Mapping[str, str], event: Optional[Mapping[str, Any]] = None) -> Dict[str, Any]:
+    # API Gateway supplies these claims after JWT validation. Private Lambdas
+    # can use them without requiring internet access to the issuer.
+    authorizer = (event or {}).get("requestContext", {}).get("authorizer") or {}
+    claims = (authorizer.get("jwt") or {}).get("claims")
+    if claims:
+        return _jwt_context(claims)
+    token = _bearer_token(headers)
     if not token:
         if AUTH_REQUIRED:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bearer token is required.")
         return {"auth_mode": "demo_header_context", "claims": {}}
 
-    claims = _decode_jwt(token)
+    return _jwt_context(_decode_jwt(token))
+
+
+def _jwt_context(claims: Mapping[str, Any]) -> Dict[str, Any]:
+    tenant = (_claim(claims, JWT_TENANT_CLAIM) or "").strip()
+    email = (_claim(claims, JWT_EMAIL_CLAIM) or "").strip()
+    if not tenant or not email:
+        raise HTTPException(status_code=403, detail="Tenant and email claims are required.")
     return {
         "auth_mode": "jwt",
         "claims": claims,
-        "tenant_slug": _claim(claims, JWT_TENANT_CLAIM),
-        "email": _claim(claims, JWT_EMAIL_CLAIM),
+        "tenant_slug": tenant,
+        "email": email,
         "display_name": _claim(claims, JWT_NAME_CLAIM),
         "role": _claim(claims, JWT_ROLE_CLAIM),
         "subject": claims.get("sub"),
@@ -47,7 +64,7 @@ def _decode_jwt(token: str) -> Dict[str, Any]:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="JWT enforcement is enabled but JWT_JWKS_URL, JWT_ISSUER, or JWT_AUDIENCE is missing.",
             )
-        return _decode_unverified(token)
+        raise HTTPException(status_code=401, detail="Bearer authentication is unavailable.")
 
     try:
         signing_key = _jwks_client().get_signing_key_from_jwt(token).key
@@ -60,7 +77,7 @@ def _decode_jwt(token: str) -> Dict[str, Any]:
             leeway=JWT_CLOCK_SKEW_SECONDS,
             options={"require": ["exp", "iat", "iss", "aud", "sub"]},
         )
-    except InvalidTokenError as exc:
+    except (InvalidTokenError, PyJWKClientError) as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid bearer token.") from exc
 
     if int(claims.get("exp", 0)) < int(time.time()):
@@ -73,15 +90,8 @@ def _jwks_client() -> PyJWKClient:
     return PyJWKClient(JWT_JWKS_URL, cache_keys=True, max_cached_keys=16)
 
 
-def _decode_unverified(token: str) -> Dict[str, Any]:
-    try:
-        return dict(jwt.decode(token, options={"verify_signature": False, "verify_aud": False}))
-    except InvalidTokenError:
-        return {}
-
-
-def _bearer_token(request: Request) -> Optional[str]:
-    header = request.headers.get("authorization") or request.headers.get("Authorization")
+def _bearer_token(headers: Mapping[str, str]) -> Optional[str]:
+    header = headers.get("authorization") or headers.get("Authorization")
     if not header:
         return None
     scheme, _, value = header.partition(" ")

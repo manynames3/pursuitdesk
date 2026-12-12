@@ -7,7 +7,7 @@ Live demo:
 - Frontend: https://pursuitdesk.pages.dev/
 - Backend API: https://n2qx0wcyg8.execute-api.us-east-1.amazonaws.com
 
-The user-facing product and GitHub repository are PursuitDesk. AWS resource names still use `govcon-captureos`.
+**Shared demo.** Use fictional client information only. Other visitors can see and change demo data. The AWS stack retains the original `govcon-captureos` resource names.
 
 ## Screenshots
 
@@ -40,7 +40,7 @@ The deployed demo intentionally keeps cost low: Cloudflare Pages serves the stat
 - Compute: AWS Lambda on ARM64 behind API Gateway v2 HTTP API.
 - Data: Amazon RDS PostgreSQL 15, `pgvector`, `pg_trgm`, JSONB, generated search columns, HNSW vector index.
 - Async jobs: DynamoDB on-demand table for Proposal Writer job state and history.
-- AI: Amazon Bedrock Proposal Writer with Claude Sonnet (`us.anthropic.claude-sonnet-4-6`) for final proposal drafts, Amazon Nova Lite (`amazon.nova-lite-v1:0`) for lower-cost Section L/M extraction and evidence summarization, Nova Pro fallback, and deterministic/template fallbacks.
+- Amazon Bedrock defaults to Nova Lite for lower-cost extraction, Claude Haiku 4.5 for a fast draft, Claude Sonnet 4.6 for escalation, then Nova Pro and a labeled template as fallbacks.
 - Ingestion: SAM.gov opportunities, USAspending awards/subawards, FSRS-derived subaward signals, and GSA CALC+ labor-rate benchmarks.
 - Infrastructure: Terraform, EventBridge Scheduler, Secrets Manager, CloudWatch alarms, GitHub Actions, Wrangler/Cloudflare Pages.
 - Billing/auth readiness: Stripe Checkout/webhooks and JWT/JWKS enforcement switches are implemented but not enabled for the public demo.
@@ -50,7 +50,7 @@ The deployed demo intentionally keeps cost low: Cloudflare Pages serves the stat
 - Multi-tenant GovCon workflow: tenant and user context, client profile rollups, readiness scoring, capture workflow state, notes, reminders, and branded report settings.
 - Consultant-guided UX: compact workflow cues, recoverable filter empty states, next-best-action guidance, persistent proposal-job status, and background draft notifications.
 - Source-backed capture analysis: live opportunity records, market P-win, client-adjusted P-win, evidence bundles, score-factor explanations, competitor/partner signals, CALC+ pricing context, and source drilldowns.
-- Proposal Writer: async Bedrock-backed proposal jobs that use Nova Lite for fast, lower-cost preprocessing and Claude Sonnet for higher-quality final drafting, with citation-ready prompts, source evidence, client past-performance mapping, saved draft history, and client-side PDF/DOCX export.
+- Proposal Writer checks draft structure, checklist items and notice citations before accepting model output. Consultants still need to verify each claim against the solicitation.
 - Low-cost cloud architecture: no NAT Gateway, no Aurora Serverless, no OpenSearch, no provisioned concurrency, bounded Lambda memory, short log retention, and on-demand DynamoDB.
 - No-NAT ingestion pattern: public fetch Lambdas call public APIs and invoke private upsert Lambdas that write to private RDS, keeping database access private without paying for NAT.
 - Production controls: Terraform switches for JWT auth, API Gateway authorizer, Stripe secrets, SAM.gov secret ingestion, EventBridge schedules, and optional CloudWatch alarms.
@@ -116,7 +116,7 @@ Cloudflare Pages Git integration settings for the frontend:
 - Build command: leave blank
 - Build output directory: `.`
 
-The dashboard reads its backend base URL from `frontend/config.js`. It falls back to local demo data if the API is unavailable.
+Run `python3 -m http.server 4173 --bind 127.0.0.1 --directory frontend` and open [the local workspace](http://127.0.0.1:4173/). It connects to the shared API configured in `frontend/config.js`. Failed reads offer a retry. Local report summaries and proposal templates are labeled.
 
 GitHub Actions deploys `frontend/` to Cloudflare Pages when `CLOUDFLARE_API_TOKEN` is set as a repository secret and `CLOUDFLARE_ACCOUNT_ID` is set as a repository variable.
 
@@ -130,7 +130,7 @@ Build deployable AWS Lambda artifacts before running Terraform:
 
 The script creates ARM64 Python 3.12-compatible zip files under `dist/` for the API, ingestion, entity resolver, and one-shot database admin Lambda.
 
-Initialize or refresh the demo database after Terraform has deployed the Lambda functions:
+The following command resets and seeds a **disposable demo database**. It can erase existing records. Skip it during normal releases.
 
 ```bash
 aws lambda invoke \
@@ -145,6 +145,8 @@ aws lambda invoke \
 Common validation:
 
 ```bash
+python3 -m venv /tmp/pursuitdesk-venv
+source /tmp/pursuitdesk-venv/bin/activate
 python3 -m py_compile src/proposal_writer_lambda.py src/api_v1_endpoints.py src/db_admin_lambda.py src/gsa_api_ingest.py src/partner_matching.py src/mock_data_seeder.py
 python3 -m pip install -r requirements-dev.txt
 python3 -m unittest discover -s tests -p 'test_*.py'
@@ -160,7 +162,8 @@ Backend build/deploy:
 
 ```bash
 ./scripts/build_lambda_packages.sh
-terraform -chdir=infra/terraform apply -auto-approve
+terraform -chdir=infra/terraform plan
+terraform -chdir=infra/terraform apply
 ```
 
 Frontend deploy:

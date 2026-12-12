@@ -512,6 +512,37 @@ button.decision-clear[hidden] {
 
 .opportunity-list {
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: max(350px, calc(100dvh - 110px));
+  position: sticky;
+  top: 92px;
+}
+
+.section-title,
+.opportunity-list-footer {
+  flex-shrink: 0;
+}
+
+main[id], main [id] {
+  scroll-margin-top: 92px;
+}
+
+.analysis.is-empty > :not(.analysis-header),
+.analysis.is-empty .pwin-card,
+#retry-analysis[hidden],
+#intake-feedback:empty {
+  display: none;
+}
+
+.analysis.is-empty .analysis-header {
+  border: 0;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}
+
+#retry-analysis {
+  margin-top: 12px;
 }
 
 .section-title {
@@ -531,6 +562,8 @@ button.decision-clear[hidden] {
 
 #opportunities {
   display: grid;
+  overflow-y: auto;
+  min-height: 0;
   grid-auto-rows: max-content;
   align-content: start;
 }
@@ -1719,6 +1752,26 @@ tr:last-child td {
   background: white;
   box-shadow: -20px 0 60px rgba(16, 24, 40, 0.18);
   animation: proposal-slide-in 180ms ease-out;
+  overflow-wrap: anywhere;
+}
+
+body.proposal-drawer-open .proposal-notifications {
+  display: none;
+}
+
+.proposal-drawer-header > div,
+.proposal-drawer-body > * {
+  min-width: 0;
+}
+
+.proposal-drawer-body {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proposal-drawer {
+    animation: none;
+  }
 }
 
 @keyframes proposal-slide-in {
@@ -2244,9 +2297,8 @@ body.proposal-drawer-open {
 }
 
 .workspace-readiness span:not(.badge) {
-  border-radius: 6px;
-  padding: 4px 8px;
-  background: var(--panel-soft);
+  flex: 1 1 195px;
+  font-weight: 600;
 }
 
 .filter-panel {
@@ -2470,6 +2522,8 @@ body.proposal-drawer-open {
 
   .topbar {
     position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 12px;
     min-height: 0;
     padding: 14px 16px 16px;
@@ -2482,10 +2536,12 @@ body.proposal-drawer-open {
   }
 
   .topbar-nav {
+    grid-column: 1 / -1;
+    grid-row: 2;
     display: flex;
     justify-content: flex-start;
     gap: 0;
-    overflow-x: visible;
+    overflow-x: auto;
     scrollbar-width: none;
   }
 
@@ -2494,7 +2550,7 @@ body.proposal-drawer-open {
   }
 
   .topbar-nav a {
-    flex: 1 1 auto;
+    flex: 1 0 auto;
     min-width: 0;
     padding: 8px 4px;
     font-size: 0.78rem;
@@ -2511,7 +2567,7 @@ body.proposal-drawer-open {
 
   .opportunity-list {
     position: static;
-    max-height: none;
+    max-height: min(520px, 58vh);
   }
 
   #recommended-opps,
@@ -2544,10 +2600,6 @@ body.proposal-drawer-open {
     min-width: 0;
     width: 100%;
     white-space: normal;
-  }
-
-  .status-pill.subdued {
-    display: none;
   }
 
   .status-pill.subdued {
@@ -2610,6 +2662,19 @@ body.proposal-drawer-open {
 }
 
 @media (max-width: 1180px) {
+  .opportunity-list {
+    position: static;
+    max-height: max(300px, 50dvh);
+  }
+
+  .filter-panel .filters {
+    grid-template-columns: minmax(150px, 1.5fr) repeat(4, minmax(0, 1fr)) auto;
+  }
+
+  .client-context {
+    grid-template-columns: minmax(245px, 1fr) minmax(0, 1fr) auto;
+  }
+
   .app-shell {
     grid-template-columns: 216px minmax(0, 1fr);
   }
@@ -2655,12 +2720,12 @@ body.proposal-drawer-open {
   }
 
   .analysis {
-    order: 1;
+    order: 2;
     scroll-margin-top: 10px;
   }
 
   .opportunity-list {
-    order: 2;
+    order: 1;
     display: flex;
     flex-direction: column;
     max-height: min(520px, 58vh);
@@ -2704,19 +2769,73 @@ body.proposal-drawer-open {
   }
 
   .advisor-workflow {
-    display: flex;
-    overflow-x: auto;
-    padding-bottom: 2px;
-    scroll-snap-type: x proximity;
+    display: none;
   }
 
-  .workflow-step-chip {
-    flex: 0 0 170px;
-    scroll-snap-align: start;
+  .context-metrics,
+  .topbar .eyebrow {
+    display: none;
+  }
+
+  main[id], main [id] {
+    scroll-margin-top: 10px;
+  }
+
+  .filter-panel .filters {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .client-context-actions button {
+    flex-basis: auto;
+  }
+
+  .client-context,
+  .workbench {
+    min-width: 0;
+  }
+
+  .workbench > * {
+    width: 100%;
   }
 }
 
 @media (max-width: 520px) {
+  .proposal-drawer-header,
+  .proposal-drawer-body,
+  .proposal-drawer-footer {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .proposal-drawer-header h2 {
+    margin-top: 0;
+  }
+
+  #proposal-writer-opportunity {
+    max-height: 4.5em;
+    overflow-y: auto;
+  }
+
+  .proposal-kicker,
+  .proposal-section-cards,
+  .proposal-section-title p {
+    display: none;
+  }
+
+  .proposal-output-panel,
+  .proposal-preview {
+    padding: 10px;
+  }
+
+  .proposal-output-actions > button {
+    flex: 1 1 auto;
+  }
+
+  .proposal-drawer-footer p {
+    font-size: 0.75rem;
+  }
+
   .workspace-main {
     padding: 10px;
   }
@@ -2792,5 +2911,27 @@ body.proposal-drawer-open {
     padding: 9px 7px;
     font-size: 0.76rem;
     overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 389px) {
+  .nav-extra {
+    display: none;
+  }
+
+  .topbar-nav a {
+    padding-inline: 2px;
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-height: 565px) {
+  .proposal-drawer {
+    overflow-y: auto;
+  }
+
+  .proposal-drawer-body {
+    flex: none;
+    overflow-y: visible;
   }
 }

@@ -7,6 +7,10 @@ from uuid import uuid4
 from datetime import datetime, timezone
 from typing import Any, Dict, Mapping
 
+from fastapi import HTTPException
+
+from .auth import authenticate_headers
+
 from .api_v1_endpoints import (
     AUTH_REQUIRED,
     DEFAULT_TENANT_SLUG,
@@ -28,10 +32,15 @@ def lambda_handler(event: Mapping[str, Any], _context: Any) -> Dict[str, Any]:
     if _request_method(event) == "OPTIONS":
         return _response(204, {})
 
+    try:
+        context = _request_context(event)
+    except HTTPException as exc:
+        return _response(exc.status_code, {"detail": exc.detail})
+
     if _request_method(event) == "GET":
         if _is_jobs_collection_request(event):
-            return _list_proposal_writer_jobs(event)
-        return _get_proposal_writer_job(event)
+            return _list_proposal_writer_jobs(event, context)
+        return _get_proposal_writer_job(event, context)
 
     try:
         payload = ProposalWriterRequest(**_json_body(event))
@@ -39,9 +48,9 @@ def lambda_handler(event: Mapping[str, Any], _context: Any) -> Dict[str, Any]:
         return _response(400, {"detail": "Invalid proposal writer request.", "error": type(exc).__name__})
 
     if PROPOSAL_JOBS_TABLE:
-        return _submit_proposal_writer_job(event, payload)
+        return _submit_proposal_writer_job(context, payload)
 
-    result = _generate_proposal_writer_response(payload, _request_context(event))
+    result = _generate_proposal_writer_response(payload, context)
     body = {
         **result,
         "target_section": payload.target_section,
@@ -52,10 +61,9 @@ def lambda_handler(event: Mapping[str, Any], _context: Any) -> Dict[str, Any]:
     return _response(200, body)
 
 
-def _submit_proposal_writer_job(event: Mapping[str, Any], payload: ProposalWriterRequest) -> Dict[str, Any]:
+def _submit_proposal_writer_job(context: Mapping[str, Any], payload: ProposalWriterRequest) -> Dict[str, Any]:
     job_id = uuid4().hex
     now = _now_iso()
-    context = _request_context(event)
     item = {
         "job_id": job_id,
         "status": "queued",
@@ -70,7 +78,14 @@ def _submit_proposal_writer_job(event: Mapping[str, Any], payload: ProposalWrite
         "context_json": json.dumps(context, default=str),
     }
     _jobs_table().put_item(Item=item)
-    _invoke_job_worker(job_id)
+    try:
+        _invoke_job_worker(job_id)
+    except Exception:
+        _update_job(job_id, {
+            "status": "failed", "updated_at": _now_iso(), "completed_at": _now_iso(),
+            "error": "Could not start drafting. Try again.",
+        })
+        return _response(503, {"detail": "Could not start drafting. Try again."})
     return _response(
         202,
         {
@@ -86,26 +101,22 @@ def _submit_proposal_writer_job(event: Mapping[str, Any], payload: ProposalWrite
     )
 
 
-def _get_proposal_writer_job(event: Mapping[str, Any]) -> Dict[str, Any]:
+def _get_proposal_writer_job(event: Mapping[str, Any], context: Mapping[str, Any]) -> Dict[str, Any]:
     job_id = _job_id_from_event(event)
     if not job_id:
         return _response(404, {"detail": "Proposal Writer job not found."})
     item = _load_job(job_id)
-    if not item:
-        return _response(404, {"detail": "Proposal Writer job not found.", "job_id": job_id})
-    context = _request_context(event)
-    if item.get("tenant_slug") and item.get("tenant_slug") != context.get("tenant_slug"):
+    if not item or item.get("tenant_slug") != context.get("tenant_slug") or _expired(item):
         return _response(404, {"detail": "Proposal Writer job not found.", "job_id": job_id})
     return _response(200, _job_public_payload(item))
 
 
-def _list_proposal_writer_jobs(event: Mapping[str, Any]) -> Dict[str, Any]:
+def _list_proposal_writer_jobs(event: Mapping[str, Any], context: Mapping[str, Any]) -> Dict[str, Any]:
     if not PROPOSAL_JOBS_TABLE:
-        return _response(200, {"items": [], "count": 0, "tenant_slug": _request_context(event).get("tenant_slug")})
+        return _response(200, {"items": [], "count": 0, "tenant_slug": context["tenant_slug"]})
 
     from boto3.dynamodb.conditions import Attr, Key
 
-    context = _request_context(event)
     params = _query_params(event)
     tenant_slug = str(context.get("tenant_slug") or DEFAULT_TENANT_SLUG)
     opportunity_id = str(params.get("opportunity_id") or "").strip()
@@ -126,7 +137,7 @@ def _list_proposal_writer_jobs(event: Mapping[str, Any]) -> Dict[str, Any]:
             if response.get("LastEvaluatedKey"):
                 query_kwargs["ExclusiveStartKey"] = response["LastEvaluatedKey"]
             response = _jobs_table().query(**query_kwargs)
-            items.extend(response.get("Items") or [])
+            items.extend(item for item in response.get("Items", []) if not _expired(item))
             if not response.get("LastEvaluatedKey"):
                 break
     except Exception as exc:
@@ -154,7 +165,7 @@ def _run_proposal_writer_job(job_id: str) -> Dict[str, Any]:
     if not job_id:
         return {"ok": False, "error": "missing_job_id"}
     item = _load_job(job_id)
-    if not item:
+    if not item or _expired(item):
         return {"ok": False, "error": "job_not_found", "job_id": job_id}
     if item.get("status") == "succeeded":
         return {"ok": True, "job_id": job_id, "status": "succeeded"}
@@ -193,7 +204,7 @@ def _run_proposal_writer_job(job_id: str) -> Dict[str, Any]:
                 "status": "failed",
                 "updated_at": failed_at,
                 "completed_at": failed_at,
-                "error": f"{type(exc).__name__}: {exc}",
+                "error": f"Draft generation failed ({type(exc).__name__}).",
             },
         )
         return {"ok": False, "job_id": job_id, "status": "failed", "error": type(exc).__name__}
@@ -320,6 +331,11 @@ def _ttl_epoch() -> int:
     return int(datetime.now(timezone.utc).timestamp()) + PROPOSAL_JOB_TTL_SECONDS
 
 
+def _expired(item: Mapping[str, Any]) -> bool:
+    # DynamoDB removes expired rows asynchronously.
+    return "expires_at" in item and int(item["expires_at"]) <= datetime.now(timezone.utc).timestamp()
+
+
 def _json_body(event: Mapping[str, Any]) -> Dict[str, Any]:
     raw_body = event.get("body") or "{}"
     if event.get("isBase64Encoded"):
@@ -332,14 +348,15 @@ def _json_body(event: Mapping[str, Any]) -> Dict[str, Any]:
 
 def _request_context(event: Mapping[str, Any]) -> Dict[str, Any]:
     headers = {str(k).lower(): str(v) for k, v in (event.get("headers") or {}).items() if v is not None}
-    tenant_slug = headers.get("x-captureos-tenant") or DEFAULT_TENANT_SLUG
-    user_email = headers.get("x-captureos-user") or "proposal.writer@example.com"
+    identity = authenticate_headers(headers, event)
+    tenant_slug = identity.get("tenant_slug") or headers.get("x-captureos-tenant") or DEFAULT_TENANT_SLUG
+    user_email = identity.get("email") or headers.get("x-captureos-user") or "proposal.writer@example.com"
     return {
         "tenant_slug": tenant_slug,
         "tenant_name": tenant_slug.replace("-", " ").title(),
         "email": user_email,
         "roles": ["consultant"],
-        "auth_mode": "proposal_writer_lambda",
+        "auth_mode": identity["auth_mode"],
     }
 
 
@@ -353,6 +370,7 @@ def _response(status_code: int, body: Mapping[str, Any]) -> Dict[str, Any]:
         "body": "" if status_code == 204 else json.dumps(_json_safe(body), default=str),
         "headers": {
             "content-type": "application/json",
+            "cache-control": "private, no-store",
             "x-content-type-options": "nosniff",
             "x-frame-options": "DENY",
             "referrer-policy": "strict-origin-when-cross-origin",
